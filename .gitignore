@@ -29,8 +29,9 @@ service-account*.json
 *.xlsx
 *.xls
 
-# Dependencies
+# Dependencies & Deployment cache
 node_modules/
+.vercel/
 
 # Editor & IDE
 .vscode/

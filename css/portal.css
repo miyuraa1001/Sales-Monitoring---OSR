@@ -1,0 +1,118 @@
+/* ==========================================================================
+   Portal Launcher (index.html) — DSO Lampung A. Yani (D660)
+   ========================================================================== */
+
+.portal-shell {
+  width: min(100%, 960px);
+  margin: 0 auto;
+  padding-inline: 16px;
+}
+
+.portal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding-block: 16px;
+}
+
+.brand-logo .brand-symbol { width: 37px; height: auto; }
+.brand-logo .brand-wordmark { width: 94px; height: auto; }
+.brand-divider { height: 34px; width: 1px; background: var(--border); flex: 0 0 1px; }
+
+.portal-main {
+  padding-block: 36px 56px;
+}
+
+.portal-hero {
+  margin-bottom: 28px;
+}
+
+.portal-title {
+  font-size: clamp(24px, 3vw, 32px);
+  font-weight: 700;
+  letter-spacing: -.04em;
+  line-height: 1.2;
+}
+
+.portal-description {
+  margin-top: 8px;
+  font-size: 14px;
+  color: var(--muted);
+  max-width: 620px;
+}
+
+.portal-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+}
+
+.portal-card {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 22px;
+  text-decoration: none;
+  color: inherit;
+  transition: border-color .15s ease, box-shadow .15s ease, transform .15s ease;
+}
+
+.portal-card:hover {
+  border-color: #FECACA;
+  box-shadow: 0 8px 24px rgba(15, 23, 42, .06);
+  transform: translateY(-1px);
+}
+
+.portal-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.portal-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 42px;
+  height: 42px;
+  border-radius: 8px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  border: 1px solid #FECACA;
+}
+
+.portal-card-title {
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: -.02em;
+}
+
+.portal-card-desc {
+  font-size: 13px;
+  color: var(--muted);
+  line-height: 1.55;
+}
+
+.portal-card-cta {
+  margin-top: auto;
+  padding-top: 6px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--accent);
+}
+
+.portal-note {
+  margin-top: 24px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+@media (min-width: 640px) {
+  .portal-shell { padding-inline: 24px; }
+  .portal-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

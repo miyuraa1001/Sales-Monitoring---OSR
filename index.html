@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#F8FAFC">
+  <title>Sales Monitoring &amp; OSR — DSO Lampung A. Yani (D660)</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+
+  <script defer src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js"></script>
+
+  <link rel="stylesheet" href="css/base.css">
+  <link rel="stylesheet" href="css/portal.css">
+</head>
+<body>
+  <header class="app-header">
+    <div class="portal-shell portal-header">
+      <div class="brand-lockup">
+        <div class="brand-logo" aria-label="Daihatsu" role="img">
+          <img class="brand-symbol" src="assets/images/daihatsu-symbol.png" alt="" aria-hidden="true">
+          <img class="brand-wordmark" src="assets/images/daihatsu-wordmark.png" alt="" aria-hidden="true">
+        </div>
+        <span class="brand-divider" aria-hidden="true"></span>
+        <div class="min-w-0">
+          <h1 class="brand-title">Sales Monitoring &amp; OSR</h1>
+          <p class="brand-subtitle">DSO Lampung A. Yani (D660)</p>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main class="portal-shell portal-main">
+    <section class="portal-hero">
+      <h2 class="portal-title">Pilih Portal Aplikasi</h2>
+      <p class="portal-description">Akses dashboard kinerja cabang untuk Admin/Manajemen atau portal input dan pemutakhiran progress SPK untuk Supervisor.</p>
+    </section>
+
+    <section class="portal-grid" aria-label="Daftar portal">
+      <a href="admin.html" class="card portal-card">
+        <div class="portal-card-head">
+          <span class="portal-icon"><i data-lucide="bar-chart-3" aria-hidden="true"></i></span>
+        </div>
+        <div>
+          <h3 class="portal-card-title">Executive Monitoring (Admin)</h3>
+          <p class="portal-card-desc">Pantau KPI SPK/DO, Outstanding SPK, performa sales, komposisi leasing MSCP ACC, export Excel, dan kelola master data.</p>
+        </div>
+        <span class="portal-card-cta">Buka Executive Monitoring <i data-lucide="arrow-right" aria-hidden="true"></i></span>
+      </a>
+
+      <a href="spv.html" class="card portal-card">
+        <div class="portal-card-head">
+          <span class="portal-icon"><i data-lucide="clipboard-check" aria-hidden="true"></i></span>
+        </div>
+        <div>
+          <h3 class="portal-card-title">Portal SPV</h3>
+          <p class="portal-card-desc">Input data SPK baru, cari dan filter daftar SPK per bulan, serta perbarui status progress transaksi hingga Delivery Order (DO).</p>
+        </div>
+        <span class="portal-card-cta">Buka Portal SPV <i data-lucide="arrow-right" aria-hidden="true"></i></span>
+      </a>
+    </section>
+
+    <p class="portal-note">Saat backend Google Apps Script belum dihubungkan, aplikasi berjalan otomatis dalam Mode Demo menggunakan data contoh.</p>
+  </main>
+
+  <script>
+    window.addEventListener('DOMContentLoaded', function () {
+      if (window.lucide && typeof window.lucide.createIcons === 'function') {
+        window.lucide.createIcons({ attrs: { 'stroke-width': 1.75, width: 18, height: 18, 'aria-hidden': 'true' } });
+      }
+    });
+  </script>
+</body>
+</html>
