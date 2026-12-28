@@ -1,0 +1,45 @@
+# Private / Documentation files
+*.md
+# Hapus tanda '#' di bawah jika suatu saat ingin tetap meng-commit README.md
+# !README.md
+
+# Google Apps Script (GAS) & Clasp
+*.gs
+code.gs
+Code.gs
+.clasp.json
+.clasprc.json
+
+# Environment variables & Secrets
+.env
+.env.*
+*.key
+*.pem
+*.p12
+*secret*
+*credential*
+service-account*.json
+
+# Data lokal, export, log, & backup
+*.log
+*.bak
+*.tmp
+*.temp
+*.csv
+*.xlsx
+*.xls
+
+# Dependencies
+node_modules/
+
+# Editor & IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# OS files (Windows / macOS)
+Thumbs.db
+desktop.ini
+.DS_Store

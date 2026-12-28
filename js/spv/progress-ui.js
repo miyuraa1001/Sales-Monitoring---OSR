@@ -1,0 +1,225 @@
+/**
+ * Portal SPV — Progress SPK table, filters, and Update Progress drawer UI.
+ */
+(function (global) {
+  'use strict';
+
+  const App = (global.App = global.App || {});
+  const { $, node, icon, refreshIcons, textValue } = App.Utils;
+  const {
+    EDIT_FIELDS,
+    statusValue,
+    shortDate,
+    formatDateForEdit,
+    fieldValue,
+    rowId
+  } = App.SpvFields;
+
+  function createProgressUI(state, deps) {
+    const { setField, toast, loadRows, loadMaster } = deps;
+
+    function badgeFor(value) {
+      const status = statusValue(value);
+      const classes = { PENDING: 'status-pending', VALID: 'status-valid', DO: 'status-do', CANCEL: 'status-cancel' };
+      return node('span', 'status-badge ' + (classes[status] || 'status-unknown'), status || '—');
+    }
+
+    function drawTableMessage(title, description, mode = 'empty') {
+      const tr = node('tr', 'empty-row');
+      tr.setAttribute('role', 'row');
+      const td = node('td', 'table-empty');
+      td.colSpan = 6;
+      td.setAttribute('role', 'cell');
+
+      if (mode === 'loading') {
+        const loading = node('div', 'empty-spinner');
+        const spinner = node('span', 'spinner');
+        spinner.setAttribute('aria-hidden', 'true');
+        loading.append(spinner, node('span', 'empty-title', title));
+        td.append(loading);
+      } else {
+        td.append(node('p', 'empty-title', title));
+      }
+
+      if (description) td.append(node('p', 'empty-description', description));
+      if (mode === 'error') {
+        const actions = node('div', 'empty-actions');
+        const retry = node('button', 'btn btn-secondary btn-sm', 'Coba lagi');
+        retry.type = 'button';
+        retry.addEventListener('click', () => (state.masterReady ? loadRows() : loadMaster()));
+        actions.append(retry);
+        td.append(actions);
+      }
+
+      tr.append(td);
+      $('spkTableBody').replaceChildren(tr);
+    }
+
+    function tableCell(label, className = '') {
+      const cell = node('td', className);
+      cell.setAttribute('role', 'cell');
+      if (label) cell.dataset.label = label;
+      return cell;
+    }
+
+    function appendSecondaryCell(cell, primary, secondary) {
+      cell.append(node('div', 'cell-primary', textValue(primary) || '—'));
+      if (textValue(secondary)) cell.append(node('div', 'cell-secondary', secondary));
+    }
+
+    function rowElement(row) {
+      const tr = node('tr');
+      tr.setAttribute('role', 'row');
+
+      const customer = tableCell('', 'customer-cell');
+      appendSecondaryCell(customer, fieldValue(row, 'namaCustomer'), shortDate(fieldValue(row, 'tgl')));
+
+      const sales = tableCell('Sales / SF');
+      appendSecondaryCell(sales, fieldValue(row, 'sales'), fieldValue(row, 'sf'));
+
+      const type = tableCell('Tipe');
+      appendSecondaryCell(type, fieldValue(row, 'tipe'), fieldValue(row, 'varian'));
+
+      const leasing = tableCell('Leasing');
+      leasing.append(node('span', '', textValue(fieldValue(row, 'leasing')) || '—'));
+
+      const status = tableCell('Status');
+      status.append(badgeFor(fieldValue(row, 'status')));
+
+      const action = tableCell('', 'action-cell');
+      action.style.textAlign = 'right';
+      const button = node('button', 'btn btn-secondary btn-sm');
+      button.append(icon('pencil'), document.createTextNode('Update'));
+      button.type = 'button';
+
+      const id = rowId(row);
+      tr.dataset.rowId = id;
+      if (id && id === state.selectedId && $('progressModal').open) tr.classList.add('is-selected');
+      button.disabled = !id || !state.masterReady;
+      button.setAttribute('aria-label', 'Update SPK ' + (textValue(fieldValue(row, 'namaCustomer')) || id));
+      if (!id) button.title = 'Data tidak memiliki idSpk.';
+      button.addEventListener('click', () => openUpdateModal(row, button));
+      action.append(button);
+
+      tr.append(customer, sales, type, leasing, status, action);
+      return tr;
+    }
+
+    function syncStatusFilter() {
+      const selected = $('filterStatus').value;
+      document.querySelectorAll('[data-status-filter]').forEach(button => {
+        button.setAttribute('aria-pressed', String(button.dataset.statusFilter === selected));
+      });
+    }
+
+    function renderRows() {
+      syncStatusFilter();
+      const body = $('spkTableBody');
+      if (state.rowsLoading) {
+        $('resultCount').textContent = 'Memuat data…';
+        $('spkTable').setAttribute('aria-busy', 'true');
+        drawTableMessage('Memuat SPK', 'Mengambil data untuk bulan yang dipilih.', 'loading');
+        return;
+      }
+
+      $('spkTable').setAttribute('aria-busy', 'false');
+      if (state.rowsError) {
+        $('resultCount').textContent = 'Data tidak dapat dimuat';
+        drawTableMessage('Gagal memuat data', state.rowsError, 'error');
+        return;
+      }
+
+      const filter = $('filterStatus').value;
+      const query = $('searchInput').value.trim().toLocaleLowerCase('id-ID');
+      const filtered = state.rows.filter(row => {
+        const matchesStatus = !filter || statusValue(fieldValue(row, 'status')) === filter;
+        const searchable = [fieldValue(row, 'namaCustomer'), fieldValue(row, 'sales')]
+          .map(textValue)
+          .join(' ')
+          .toLocaleLowerCase('id-ID');
+        return matchesStatus && (!query || searchable.includes(query));
+      });
+
+      $('resultCount').replaceChildren(
+        node('strong', '', String(filtered.length)),
+        document.createTextNode(' dari ' + state.rows.length + ' SPK')
+      );
+
+      if (!filtered.length) {
+        drawTableMessage(
+          state.rows.length ? 'Tidak ada hasil yang cocok' : 'Belum ada data SPK',
+          state.rows.length ? 'Ubah filter atau kata kunci pencarian.' : 'Pilih bulan lain atau buat SPK baru.'
+        );
+        return;
+      }
+
+      const fragment = document.createDocumentFragment();
+      filtered.forEach(row => fragment.append(rowElement(row)));
+      body.replaceChildren(fragment);
+      refreshIcons();
+    }
+
+    function openUpdateModal(row, trigger) {
+      const idSpk = rowId(row);
+      if (!idSpk) {
+        toast('error', 'SPK tidak dapat diubah', 'Server harus menyediakan idSpk yang unik.');
+        return;
+      }
+      state.selectedId = idSpk;
+      state.previousFocus = trigger;
+
+      const customer = textValue(fieldValue(row, 'namaCustomer')) || 'Customer';
+      const sales = textValue(fieldValue(row, 'sales'));
+      $('modalCustomer').textContent = customer;
+      $('modalSpkId').textContent = 'ID SPK: ' + idSpk;
+      $('modalContext').textContent = [
+        sales,
+        textValue(fieldValue(row, 'sf')),
+        textValue(fieldValue(row, 'tipe')),
+        textValue(fieldValue(row, 'varian'))
+      ].filter(Boolean).join(' · ');
+
+      document.querySelectorAll('#spkTableBody tr[data-row-id]').forEach(tr => {
+        tr.classList.toggle('is-selected', tr.dataset.rowId === idSpk);
+      });
+
+      EDIT_FIELDS.forEach(field => {
+        const value = fieldValue(row, field.name);
+        setField('update', field.name, field.name === 'tglApprove' || field.name === 'planDo' ? formatDateForEdit(value) : value);
+      });
+
+      $('updateError').hidden = true;
+      $('updateError').textContent = '';
+      $('modalToastRegion').replaceChildren();
+      $('progressModal').showModal();
+      document.body.classList.add('progress-drawer-open');
+      document.body.style.overflow = 'hidden';
+      $('update_status').focus();
+    }
+
+    function closeUpdateModal() {
+      if (state.updating) return;
+      $('progressModal').close();
+    }
+
+    function handleModalClosed() {
+      document.body.style.overflow = '';
+      document.body.classList.remove('progress-drawer-open');
+      document.querySelectorAll('#spkTableBody tr.is-selected').forEach(tr => tr.classList.remove('is-selected'));
+      state.selectedId = null;
+      $('modalToastRegion').replaceChildren();
+      if (state.previousFocus && state.previousFocus.isConnected) state.previousFocus.focus();
+      else if (state.tab === 'progress') $('tabProgress').focus();
+      state.previousFocus = null;
+    }
+
+    return {
+      renderRows,
+      openUpdateModal,
+      closeUpdateModal,
+      handleModalClosed
+    };
+  }
+
+  App.SpvProgress = { create: createProgressUI };
+})(window);

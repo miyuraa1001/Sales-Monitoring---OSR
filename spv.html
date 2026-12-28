@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#F8FAFC">
+  <title>Portal SPV — DSO Lampung A. Yani (D660)</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+
+  <!-- Vendor Styles & Libraries -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="js/config/tailwind.config.js"></script>
+  <script defer src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js"></script>
+
+  <!-- Application Stylesheets -->
+  <link rel="stylesheet" href="css/base.css">
+  <link rel="stylesheet" href="css/spv.css">
+
+  <!-- Application Scripts -->
+  <script defer src="js/config/app-config.js"></script>
+  <script defer src="js/shared/utils.js"></script>
+  <script defer src="js/spv/fields.js"></script>
+  <script defer src="js/spv/progress-ui.js"></script>
+  <script defer src="js/spv/main.js"></script>
+</head>
+<body class="font-sans antialiased tabular-nums">
+  <header class="app-header">
+    <div class="shell header-inner">
+      <div class="brand-lockup">
+        <div class="brand-logo" aria-label="Daihatsu" role="img">
+          <img class="brand-symbol" src="assets/images/daihatsu-symbol.png" alt="" aria-hidden="true">
+          <img class="brand-wordmark" src="assets/images/daihatsu-wordmark.png" alt="" aria-hidden="true">
+        </div>
+        <span class="brand-divider" aria-hidden="true"></span>
+        <div class="min-w-0">
+          <h1 class="brand-title">Portal SPV — Input &amp; Progress SPK</h1>
+          <p class="brand-subtitle">DSO Lampung A. Yani (D660) · Monitoring Harian SPK &amp; OSR</p>
+        </div>
+      </div>
+      <nav class="tab-list" aria-label="Navigasi portal" role="tablist">
+        <button type="button" id="tabInput" class="tab-button" role="tab" aria-selected="true" aria-controls="panelInput" tabindex="0">
+          <i data-lucide="file-plus-2" aria-hidden="true"></i>
+          <span>Input SPK Baru</span>
+        </button>
+        <button type="button" id="tabProgress" class="tab-button" role="tab" aria-selected="false" aria-controls="panelProgress" tabindex="-1">
+          <i data-lucide="list-checks" aria-hidden="true"></i>
+          <span>Update Progress</span>
+        </button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="shell main">
+    <div id="connectionBanner" class="connection" role="status" aria-live="polite" hidden>
+      <i id="connectionIcon" data-lucide="info" aria-hidden="true"></i>
+      <div class="connection-copy">
+        <span id="connectionTitle" class="connection-title"></span>
+        <span id="connectionMessage"></span>
+      </div>
+      <button type="button" id="retryMaster" class="btn-link" hidden>Muat ulang</button>
+    </div>
+
+    <section id="panelInput" role="tabpanel" aria-labelledby="tabInput">
+      <div class="page-head">
+        <div>
+          <h2 class="page-title">Input SPK Baru</h2>
+          <p class="page-description">Lengkapi data pemesanan, pembayaran, dan rencana DO.</p>
+        </div>
+      </div>
+
+      <form id="createForm" autocomplete="off">
+        <div class="section-stack">
+          <section class="card" aria-labelledby="customerHeading">
+            <div class="card-head">
+              <span class="section-mark"><i data-lucide="user-round" aria-hidden="true"></i></span>
+              <h3 id="customerHeading" class="card-title">Data Customer &amp; Unit</h3>
+            </div>
+            <div class="card-body">
+              <div id="customerFields" class="field-grid section-grid"></div>
+            </div>
+          </section>
+
+          <section class="card" aria-labelledby="paymentHeading">
+            <div class="card-head">
+              <span class="section-mark"><i data-lucide="credit-card" aria-hidden="true"></i></span>
+              <h3 id="paymentHeading" class="card-title">Pembayaran &amp; Leasing</h3>
+            </div>
+            <div class="card-body">
+              <div id="paymentFields" class="field-grid section-grid"></div>
+            </div>
+          </section>
+
+          <section class="card" aria-labelledby="progressHeading">
+            <div class="card-head">
+              <span class="section-mark"><i data-lucide="clipboard-list" aria-hidden="true"></i></span>
+              <h3 id="progressHeading" class="card-title">Status &amp; Rencana DO</h3>
+            </div>
+            <div class="card-body">
+              <div id="statusFields" class="field-grid section-grid"></div>
+            </div>
+          </section>
+        </div>
+
+        <div class="form-footer">
+          <p class="field-help"><span class="required">*</span> Wajib diisi.</p>
+          <div class="actions">
+            <button id="resetForm" type="button" class="btn btn-secondary">Reset Form</button>
+            <button id="submitCreate" type="submit" class="btn btn-primary" disabled>
+              <i data-lucide="save" aria-hidden="true"></i>
+              <span>Simpan SPK</span>
+            </button>
+          </div>
+        </div>
+      </form>
+    </section>
+
+    <section id="panelProgress" role="tabpanel" aria-labelledby="tabProgress" hidden>
+      <div class="page-head">
+        <div>
+          <h2 class="page-title">Update Progress</h2>
+          <p class="page-description">Pantau SPK per bulan dan perbarui status proses hingga DO.</p>
+        </div>
+      </div>
+
+      <div class="card filter-bar" aria-label="Filter data SPK">
+        <div class="field">
+          <label class="field-label" for="filterMonth">Bulan</label>
+          <select class="field-control" id="filterMonth"></select>
+        </div>
+        <div class="field status-filter">
+          <span class="field-label" id="filterStatusLabel">Status</span>
+          <input type="hidden" id="filterStatus" value="">
+          <div class="status-options" role="group" aria-labelledby="filterStatusLabel">
+            <button type="button" class="status-option" data-status-filter="" aria-pressed="true">All</button>
+            <button type="button" class="status-option" data-status-filter="PENDING" aria-pressed="false">PENDING</button>
+            <button type="button" class="status-option" data-status-filter="VALID" aria-pressed="false">VALID</button>
+            <button type="button" class="status-option" data-status-filter="DO" aria-pressed="false">DO</button>
+          </div>
+        </div>
+        <div class="field filter-search">
+          <label class="field-label" for="searchInput">Cari SPK</label>
+          <div class="search-wrap">
+            <span class="search-icon"><i data-lucide="search" aria-hidden="true"></i></span>
+            <input id="searchInput" type="search" class="field-control" placeholder="Nama customer atau sales">
+          </div>
+        </div>
+        <div class="filter-refresh">
+          <button type="button" id="refreshRows" class="btn btn-secondary">
+            <i data-lucide="refresh-cw" aria-hidden="true"></i><span>Muat ulang</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="table-meta">
+        <p id="resultCount" aria-live="polite">Memuat data…</p>
+      </div>
+
+      <div class="card table-wrap">
+        <table id="spkTable" aria-label="Daftar SPK per bulan" role="table">
+          <thead role="rowgroup">
+            <tr role="row">
+              <th scope="col" role="columnheader">Customer</th>
+              <th scope="col" role="columnheader">Sales / SF</th>
+              <th scope="col" role="columnheader">Tipe</th>
+              <th scope="col" role="columnheader">Leasing</th>
+              <th scope="col" role="columnheader">Status</th>
+              <th scope="col" role="columnheader" class="th-right">Aksi</th>
+            </tr>
+          </thead>
+          <tbody id="spkTableBody" role="rowgroup"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <dialog id="progressModal" class="modal" aria-labelledby="modalTitle" aria-describedby="modalCustomer modalContext">
+    <div class="modal-head">
+      <div class="min-w-0">
+        <h2 id="modalTitle" class="modal-title">Update Progress SPK</h2>
+      </div>
+      <button type="button" id="closeModal" class="icon-button" aria-label="Tutup panel update">
+        <i data-lucide="x" aria-hidden="true"></i>
+      </button>
+    </div>
+    <form id="updateForm" class="modal-form" autocomplete="off">
+      <div class="modal-scroll">
+        <div class="record-summary">
+          <h3 id="modalCustomer" class="record-name"></h3>
+          <p id="modalSpkId" class="record-id"></p>
+          <p id="modalContext" class="modal-context"></p>
+        </div>
+        <div id="updateError" class="modal-errors" role="alert" hidden></div>
+        <div id="updateFields" class="field-grid"></div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" id="cancelUpdate" class="btn btn-secondary">Batal</button>
+        <button type="submit" id="submitUpdate" class="btn btn-primary">
+          <i data-lucide="save" aria-hidden="true"></i><span>Simpan perubahan</span>
+        </button>
+      </div>
+    </form>
+    <div id="modalToastRegion" class="toast-region" aria-live="polite" aria-atomic="false"></div>
+  </dialog>
+
+  <div id="toastRegion" class="toast-region" aria-live="polite" aria-atomic="false"></div>
+
+  <noscript>
+    <div class="shell main"><p>Aktifkan JavaScript pada browser agar portal dapat digunakan.</p></div>
+  </noscript>
+</body>
+</html>

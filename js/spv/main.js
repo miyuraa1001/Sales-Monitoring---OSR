@@ -1,0 +1,540 @@
+/**
+ * Portal SPV — Application Entry Point
+ * Manages state, GAS/Demo API calls, Input SPK creation, Progress SPK updates, and event bindings.
+ */
+(function (global) {
+  'use strict';
+
+  const App = (global.App = global.App || {});
+  const {
+    STATUSES,
+    DEMO_MODE,
+    STORAGE_KEYS,
+    DEMO_ROWS,
+    DEFAULT_SPV_MASTER
+  } = App.Config;
+  const {
+    $,
+    refreshIcons,
+    textValue,
+    setButtonLoading,
+    showToast,
+    gasRequest
+  } = App.Utils;
+  const {
+    CUSTOMER_FIELDS,
+    PAYMENT_FIELDS,
+    STATUS_FIELDS,
+    CREATE_FIELDS,
+    EDIT_FIELDS,
+    currentMonth,
+    todayDDMM,
+    statusValue,
+    validDateSPK,
+    normalizeDateSPK,
+    fieldValue,
+    rowId,
+    masterOptions,
+    fillSelect,
+    buildField,
+    disableFields,
+    payloadFromForm
+  } = App.SpvFields;
+
+  const state = {
+    master: DEFAULT_SPV_MASTER,
+    masterReady: false,
+    masterLoading: false,
+    rows: [],
+    rowsLoading: false,
+    rowsError: '',
+    tab: 'input',
+    requestId: 0,
+    creating: false,
+    updating: false,
+    selectedId: null,
+    previousFocus: null,
+    loadedMonth: null,
+    demoRows: null,
+    demoStorageFailed: false
+  };
+
+  function toast(type, title, message = '') {
+    const region = $('progressModal').open ? $('modalToastRegion') : $('toastRegion');
+    showToast(region, type, title, message);
+  }
+
+  function optionsFor(name) {
+    if (name === 'status') {
+      return STATUSES.map(value => ({ value, label: value }));
+    }
+    return masterOptions(state.master[name]);
+  }
+
+  function renderFields() {
+    CUSTOMER_FIELDS.forEach(field => $('customerFields').append(buildField(field, 'create', optionsFor)));
+    PAYMENT_FIELDS.forEach(field => $('paymentFields').append(buildField(field, 'create', optionsFor)));
+    STATUS_FIELDS.forEach(field => $('statusFields').append(buildField(field, 'create', optionsFor)));
+    EDIT_FIELDS.forEach(field => $('updateFields').append(buildField(field, 'update', optionsFor)));
+  }
+
+  function setField(prefix, name, value) {
+    const control = $(prefix + '_' + name);
+    if (!control) return;
+    let data = textValue(value);
+    if (name === 'status') data = statusValue(data);
+    if (control.tagName === 'SELECT') {
+      const choices = optionsFor(control.dataset.master);
+      const config = CREATE_FIELDS.find(field => field.name === name);
+      fillSelect(control, choices, {
+        placeholder: 'Pilih ' + config.label.toLowerCase(),
+        noBlank: control.dataset.noBlank === 'true',
+        selected: data,
+        keepUnknown: prefix === 'update' && !!data
+      });
+    } else {
+      control.value = data;
+    }
+  }
+
+  function preferredMonth() {
+    const choices = optionsFor('bulan');
+    return (choices.find(item => item.value.toUpperCase() === currentMonth()) || choices[0] || {}).value || '';
+  }
+
+  function preferredBranch() {
+    const choices = optionsFor('cabang');
+    return (choices.find(item => /D660|Lampung\s*A[.\s]*Yani/i.test(item.value + ' ' + item.label)) || choices[0] || {}).value || '';
+  }
+
+  function resetCreateForm() {
+    CREATE_FIELDS.forEach(field => setField('create', field.name, ''));
+    setField('create', 'tgl', todayDDMM());
+    setField('create', 'bulan', preferredMonth());
+    setField('create', 'cabang', preferredBranch());
+    setField('create', 'nik', '2026');
+    setField('create', 'status', 'PENDING');
+    $('create_namaCustomer').setCustomValidity('');
+    $('create_tgl').setCustomValidity('');
+  }
+
+  function setConnection(kind, title, message, retry = false) {
+    const banner = $('connectionBanner');
+    banner.dataset.kind = kind;
+    banner.hidden = false;
+    $('connectionTitle').textContent = title + ' ';
+    $('connectionMessage').textContent = message;
+    $('retryMaster').hidden = !retry;
+  }
+
+  /* ========================================================================
+     Demo Storage & API Layer
+     ======================================================================== */
+
+  function demoSeed() {
+    return DEMO_ROWS.map(row => ({
+      ...row,
+      kabupaten: 'Bandar Lampung',
+      pekerjaan: '',
+      tandaJadi: '',
+      inAcc: '',
+      leasing2: '',
+      leasing3: '',
+      dp: '',
+      asuransi: '',
+      tglApprove: '',
+      planDo: '',
+      doVia: '',
+      keterangan: ''
+    }));
+  }
+
+  function saveDemoRows() {
+    try {
+      localStorage.setItem(STORAGE_KEYS.spvDemoSpk, JSON.stringify(state.demoRows));
+    } catch (_) {
+      state.demoStorageFailed = true;
+      setConnection('demo', 'Mode demo.', 'Data hanya disimpan selama halaman ini terbuka karena penyimpanan browser tidak tersedia.');
+    }
+  }
+
+  function getDemoRows() {
+    if (state.demoRows !== null) return state.demoRows;
+    try {
+      const saved = localStorage.getItem(STORAGE_KEYS.spvDemoSpk);
+      if (saved !== null) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed) && parsed.every(row => row && typeof row === 'object' && rowId(row))) {
+          state.demoRows = parsed;
+          return state.demoRows;
+        }
+      }
+    } catch (_) {
+      state.demoStorageFailed = true;
+    }
+    state.demoRows = demoSeed();
+    saveDemoRows();
+    return state.demoRows;
+  }
+
+  function preferredProgressMonth() {
+    if (!DEMO_MODE) return preferredMonth();
+    const rows = getDemoRows();
+    const choices = optionsFor('bulan');
+    const january = choices.find(item => statusValue(item.value) === 'JANUARI');
+    if (january && rows.some(row => statusValue(row.bulan) === 'JANUARI')) return january.value;
+    const available = choices.find(item => rows.some(row => statusValue(row.bulan) === statusValue(item.value)));
+    return available ? available.value : preferredMonth();
+  }
+
+  function demoId() {
+    if (global.crypto && typeof global.crypto.randomUUID === 'function') {
+      return 'DEMO-' + global.crypto.randomUUID();
+    }
+    return 'DEMO-' + Date.now() + '-' + Math.random().toString(36).slice(2, 10);
+  }
+
+  async function getMasterData() {
+    if (DEMO_MODE) return DEFAULT_SPV_MASTER;
+    const response = await gasRequest('getMaster', { timeoutMs: 25000 });
+    return response.master;
+  }
+
+  async function getSpkData(bulan) {
+    if (DEMO_MODE) return getDemoRows().filter(row => statusValue(row.bulan) === statusValue(bulan));
+    const response = await gasRequest('getSpk', { query: { bulan }, timeoutMs: 25000 });
+    if (!Array.isArray(response.rows)) throw new Error('Daftar SPK pada respons server tidak valid.');
+    return response.rows.filter(row => row && typeof row === 'object' && !Array.isArray(row));
+  }
+
+  async function createSpk(payload) {
+    if (DEMO_MODE) {
+      const idSpk = demoId();
+      getDemoRows().unshift({ ...payload, idSpk });
+      saveDemoRows();
+      return { ok: true, idSpk };
+    }
+    return gasRequest('createSpk', { post: { action: 'createSpk', payload }, timeoutMs: 25000 });
+  }
+
+  async function updateSpk(idSpk, payload) {
+    if (DEMO_MODE) {
+      const rows = getDemoRows();
+      const index = rows.findIndex(row => rowId(row) === idSpk);
+      if (index < 0) throw new Error('SPK tidak ditemukan.');
+      rows[index] = { ...rows[index], ...payload };
+      saveDemoRows();
+      return { ok: true, idSpk };
+    }
+    return gasRequest('updateSpk', { post: { action: 'updateSpk', idSpk, payload }, timeoutMs: 25000 });
+  }
+
+  /* ========================================================================
+     Master & Rows Loading
+     ======================================================================== */
+
+  const progressUI = App.SpvProgress.create(state, {
+    setField,
+    toast,
+    loadRows: () => loadRows(),
+    loadMaster: () => loadMaster()
+  });
+
+  function applyMaster(master) {
+    if (!master || typeof master !== 'object') throw new Error('Data master tidak ditemukan pada respons server.');
+    Object.keys(DEFAULT_SPV_MASTER).forEach(key => {
+      if (!Array.isArray(master[key])) {
+        throw new Error('Data master "' + key + '" tidak berupa daftar.');
+      }
+    });
+    if (!masterOptions(master.bulan).length) throw new Error('Daftar bulan pada data master kosong.');
+
+    const firstLoad = !state.masterReady;
+    state.master = master;
+
+    CREATE_FIELDS.forEach(field => {
+      if (field.type === 'select') {
+        const control = $('create_' + field.name);
+        const current = firstLoad && field.name === 'cabang' ? preferredBranch() : control.value;
+        setField('create', field.name, current);
+      }
+    });
+    EDIT_FIELDS.forEach(field => {
+      if (field.type === 'select') setField('update', field.name, $('update_' + field.name).value);
+    });
+    fillSelect($('filterMonth'), optionsFor('bulan'), {
+      noBlank: true,
+      selected: firstLoad ? preferredProgressMonth() : ($('filterMonth').value || preferredMonth())
+    });
+    if (firstLoad) {
+      setField('create', 'bulan', preferredMonth());
+      setField('create', 'status', 'PENDING');
+    }
+  }
+
+  async function loadMaster() {
+    if (state.masterLoading) return;
+    state.masterLoading = true;
+    state.masterReady = false;
+    $('submitCreate').disabled = true;
+    $('retryMaster').disabled = true;
+    $('filterMonth').disabled = true;
+    setConnection('loading', 'Memuat data master.', 'Mohon tunggu sebentar.');
+
+    try {
+      const master = await getMasterData();
+      applyMaster(master);
+      state.masterReady = true;
+      $('submitCreate').disabled = state.creating;
+      $('filterMonth').disabled = false;
+
+      if (DEMO_MODE) {
+        getDemoRows();
+        if (state.demoStorageFailed) {
+          setConnection('demo', 'Mode demo.', 'Data hanya disimpan selama halaman ini terbuka karena penyimpanan browser tidak tersedia.');
+        } else {
+          setConnection('demo', 'Mode demo.', 'GAS_URL belum diisi. Master dan SPK adalah contoh; perubahan tersimpan di browser ini.');
+        }
+      } else {
+        $('connectionBanner').hidden = true;
+      }
+
+      if (state.tab === 'progress') await loadRows();
+    } catch (error) {
+      state.masterReady = false;
+      setConnection('error', 'Gagal memuat master.', error.message, true);
+      if (state.tab === 'progress') {
+        state.rows = [];
+        state.rowsLoading = false;
+        state.rowsError = 'Data master belum siap. Muat ulang koneksi terlebih dahulu.';
+        progressUI.renderRows();
+      }
+    } finally {
+      state.masterLoading = false;
+      $('retryMaster').disabled = false;
+      if (!state.masterReady) $('submitCreate').disabled = true;
+    }
+  }
+
+  async function loadRows() {
+    if (!state.masterReady) {
+      state.rowsLoading = state.masterLoading;
+      state.rowsError = state.masterLoading ? '' : 'Data master belum siap.';
+      progressUI.renderRows();
+      return;
+    }
+    const month = $('filterMonth').value;
+    if (!month) {
+      state.rows = [];
+      state.rowsLoading = false;
+      state.rowsError = 'Pilih bulan terlebih dahulu.';
+      progressUI.renderRows();
+      return;
+    }
+
+    const requestId = ++state.requestId;
+    state.rows = [];
+    state.rowsLoading = true;
+    state.rowsError = '';
+    setButtonLoading($('refreshRows'), true, 'Muat ulang', 'Memuat…', 'refresh-cw');
+    progressUI.renderRows();
+
+    try {
+      const rows = await getSpkData(month);
+      if (requestId !== state.requestId) return;
+      state.rows = rows;
+      state.loadedMonth = month;
+    } catch (error) {
+      if (requestId !== state.requestId) return;
+      state.rowsError = error.message;
+      state.loadedMonth = null;
+    } finally {
+      if (requestId === state.requestId) {
+        state.rowsLoading = false;
+        setButtonLoading($('refreshRows'), false, 'Muat ulang', 'Memuat…', 'refresh-cw');
+        progressUI.renderRows();
+      }
+    }
+  }
+
+  /* ========================================================================
+     Tab Navigation & Form Handlers
+     ======================================================================== */
+
+  function switchTab(tab, focusTab = false) {
+    if (!['input', 'progress'].includes(tab)) return;
+    state.tab = tab;
+    const input = tab === 'input';
+    $('tabInput').setAttribute('aria-selected', String(input));
+    $('tabProgress').setAttribute('aria-selected', String(!input));
+    $('tabInput').tabIndex = input ? 0 : -1;
+    $('tabProgress').tabIndex = input ? -1 : 0;
+    $('panelInput').hidden = !input;
+    $('panelProgress').hidden = input;
+    if (focusTab) $(input ? 'tabInput' : 'tabProgress').focus();
+
+    if (!input) {
+      if (state.masterReady) loadRows();
+      else {
+        state.rowsError = state.masterLoading ? '' : 'Data master belum siap. Muat ulang koneksi terlebih dahulu.';
+        state.rowsLoading = state.masterLoading;
+        progressUI.renderRows();
+      }
+    }
+  }
+
+  async function handleCreate(event) {
+    event.preventDefault();
+    if (state.creating || !state.masterReady) return;
+
+    const payload = payloadFromForm($('createForm'), CREATE_FIELDS);
+    if (!payload.namaCustomer) {
+      $('create_namaCustomer').setCustomValidity('Nama customer wajib diisi.');
+      $('create_namaCustomer').reportValidity();
+      return;
+    }
+    if (!validDateSPK(payload.tgl)) {
+      $('create_tgl').setCustomValidity('Gunakan tanggal yang valid dalam format dd/mm atau dd/mm/yyyy.');
+      $('create_tgl').reportValidity();
+      return;
+    }
+    if (!payload.bulan || !STATUSES.includes(payload.status)) {
+      toast('error', 'Data belum lengkap', 'Pilih bulan dan status SPK yang valid.');
+      return;
+    }
+
+    payload.tgl = normalizeDateSPK(payload.tgl);
+    state.creating = true;
+    disableFields('create', CREATE_FIELDS, true);
+    $('resetForm').disabled = true;
+    setButtonLoading($('submitCreate'), true, 'Simpan SPK', 'Menyimpan…', 'save');
+
+    try {
+      await createSpk(payload);
+      resetCreateForm();
+      $('filterMonth').value = payload.bulan;
+      $('filterStatus').value = '';
+      $('searchInput').value = '';
+      state.loadedMonth = null;
+      toast(
+        'success',
+        DEMO_MODE ? 'SPK demo tersimpan' : 'SPK berhasil disimpan',
+        payload.namaCustomer + ' · ' + payload.bulan + (DEMO_MODE ? ' · Data lokal' : '')
+      );
+      if (state.tab === 'progress') await loadRows();
+    } catch (error) {
+      toast('error', 'SPK gagal disimpan', error.message);
+    } finally {
+      state.creating = false;
+      disableFields('create', CREATE_FIELDS, false);
+      $('resetForm').disabled = false;
+      setButtonLoading($('submitCreate'), false, 'Simpan SPK', 'Menyimpan…', 'save');
+      $('submitCreate').disabled = !state.masterReady;
+    }
+  }
+
+  async function handleUpdate(event) {
+    event.preventDefault();
+    if (state.updating || !state.selectedId || !state.masterReady) return;
+
+    const idSpk = state.selectedId;
+    const payload = payloadFromForm($('updateForm'), EDIT_FIELDS);
+    if (!STATUSES.includes(payload.status)) {
+      $('updateError').textContent = 'Pilih status SPK yang valid.';
+      $('updateError').hidden = false;
+      return;
+    }
+
+    const customer = textValue(fieldValue(state.rows.find(row => rowId(row) === idSpk), 'namaCustomer'));
+    state.updating = true;
+    disableFields('update', EDIT_FIELDS, true);
+    $('closeModal').disabled = true;
+    $('cancelUpdate').disabled = true;
+    $('updateError').hidden = true;
+    setButtonLoading($('submitUpdate'), true, 'Simpan perubahan', 'Menyimpan…', 'save');
+
+    let success = false;
+    try {
+      await updateSpk(idSpk, payload);
+      state.rows = state.rows.map(row => (rowId(row) === idSpk ? { ...row, ...payload } : row));
+      success = true;
+    } catch (error) {
+      $('updateError').textContent = error.message;
+      $('updateError').hidden = false;
+      toast('error', 'Update progress gagal', error.message);
+    } finally {
+      state.updating = false;
+      disableFields('update', EDIT_FIELDS, false);
+      $('closeModal').disabled = false;
+      $('cancelUpdate').disabled = false;
+      setButtonLoading($('submitUpdate'), false, 'Simpan perubahan', 'Menyimpan…', 'save');
+    }
+
+    if (success) {
+      progressUI.closeUpdateModal();
+      progressUI.renderRows();
+      toast('success', DEMO_MODE ? 'Progress demo diperbarui' : 'Progress berhasil diperbarui', (customer || 'SPK') + ' · ' + payload.status);
+      await loadRows();
+    }
+  }
+
+  function bindEvents() {
+    $('tabInput').addEventListener('click', () => switchTab('input'));
+    $('tabProgress').addEventListener('click', () => switchTab('progress'));
+    [$('tabInput'), $('tabProgress')].forEach(tab => {
+      tab.addEventListener('keydown', event => {
+        if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+        event.preventDefault();
+        const next = event.key === 'Home' ? 'input' : event.key === 'End' ? 'progress' : state.tab === 'input' ? 'progress' : 'input';
+        switchTab(next, true);
+      });
+    });
+
+    $('retryMaster').addEventListener('click', loadMaster);
+    $('createForm').addEventListener('submit', handleCreate);
+    $('resetForm').addEventListener('click', () => {
+      resetCreateForm();
+      toast('info', 'Form direset', 'Data yang belum disimpan telah dikosongkan.');
+    });
+    $('create_namaCustomer').addEventListener('input', event => event.target.setCustomValidity(''));
+    $('create_tgl').addEventListener('input', event => event.target.setCustomValidity(''));
+
+    $('filterMonth').addEventListener('change', loadRows);
+    document.querySelectorAll('[data-status-filter]').forEach(button => {
+      button.addEventListener('click', () => {
+        $('filterStatus').value = button.dataset.statusFilter;
+        progressUI.renderRows();
+      });
+    });
+    $('searchInput').addEventListener('input', progressUI.renderRows);
+    $('refreshRows').addEventListener('click', () => (state.masterReady ? loadRows() : loadMaster()));
+
+    $('closeModal').addEventListener('click', progressUI.closeUpdateModal);
+    $('cancelUpdate').addEventListener('click', progressUI.closeUpdateModal);
+    $('progressModal').addEventListener('cancel', event => {
+      event.preventDefault();
+      progressUI.closeUpdateModal();
+    });
+    $('progressModal').addEventListener('close', progressUI.handleModalClosed);
+    $('progressModal').addEventListener('click', event => {
+      if (event.target !== $('progressModal')) return;
+      const bounds = $('progressModal').getBoundingClientRect();
+      if (event.clientX < bounds.left || event.clientX > bounds.right || event.clientY < bounds.top || event.clientY > bounds.bottom) {
+        progressUI.closeUpdateModal();
+      }
+    });
+    $('updateForm').addEventListener('submit', handleUpdate);
+  }
+
+  function init() {
+    renderFields();
+    resetCreateForm();
+    fillSelect($('filterMonth'), optionsFor('bulan'), { noBlank: true, selected: currentMonth() });
+    bindEvents();
+    refreshIcons();
+    global.addEventListener('load', refreshIcons, { once: true });
+    loadMaster();
+  }
+
+  init();
+})(window);

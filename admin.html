@@ -1,0 +1,370 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#F8FAFC">
+  <title>Executive Monitoring — DSO Lampung A. Yani (D660)</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+
+  <!-- Vendor Styles & Libraries -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="js/config/tailwind.config.js"></script>
+  <script defer src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+
+  <!-- Application Stylesheets -->
+  <link rel="stylesheet" href="css/base.css">
+  <link rel="stylesheet" href="css/admin.css">
+
+  <!-- Application Scripts -->
+  <script defer src="js/config/app-config.js"></script>
+  <script defer src="js/shared/utils.js"></script>
+  <script defer src="js/shared/xlsx-export.js"></script>
+  <script defer src="js/admin/analytics.js"></script>
+  <script defer src="js/admin/dashboard-ui.js"></script>
+  <script defer src="js/admin/master-ui.js"></script>
+  <script defer src="js/admin/main.js"></script>
+</head>
+<body class="font-sans antialiased tabular-nums">
+  <header class="app-header">
+    <div class="shell header-inner">
+      <div class="brand-lockup">
+        <div class="brand-logo" aria-label="Daihatsu" role="img">
+          <img class="brand-symbol" src="assets/images/daihatsu-symbol.png" alt="" aria-hidden="true">
+          <img class="brand-wordmark" src="assets/images/daihatsu-wordmark.png" alt="" aria-hidden="true">
+        </div>
+        <span class="brand-divider" aria-hidden="true"></span>
+        <div class="min-w-0">
+          <h1 class="brand-title">Executive Monitoring</h1>
+          <p class="brand-subtitle">DSO Lampung A. Yani (D660)</p>
+        </div>
+      </div>
+      <nav class="tab-list" aria-label="Navigasi admin" role="tablist">
+        <button id="tabDashboard" class="tab-button" type="button" role="tab" aria-selected="true" aria-controls="panelDashboard" tabindex="0">
+          <span>Dashboard &amp; Analisis</span>
+        </button>
+        <button id="tabMaster" class="tab-button" type="button" role="tab" aria-selected="false" aria-controls="panelMaster" tabindex="-1">
+          <span>Kelola Master Data</span>
+        </button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="shell main">
+    <div id="connectionBanner" class="connection" role="status" aria-live="polite" hidden>
+      <i data-lucide="info" aria-hidden="true"></i>
+      <div class="connection-copy"><span id="connectionTitle" class="connection-title"></span> <span id="connectionMessage"></span></div>
+      <button type="button" id="retryConnection" class="btn-link" hidden>Coba lagi</button>
+    </div>
+
+    <section id="panelDashboard" role="tabpanel" aria-labelledby="tabDashboard">
+      <div class="overview-head">
+        <div>
+          <h2 class="page-title">Kinerja Cabang</h2>
+          <p class="page-description">Monitoring harian SPK &amp; OSR</p>
+        </div>
+        <div class="period-context">
+          <p id="periodLabel" class="period-text">Januari 2027</p>
+          <p id="dataStatus" class="period-meta" aria-live="polite">Memuat data…</p>
+          <p id="periodCount" class="period-count" aria-live="polite"></p>
+        </div>
+      </div>
+
+      <div class="control-bar premium-toolbar" aria-label="Filter dan ekspor monitoring">
+        <div class="filters">
+          <div class="field">
+            <label for="filterMonth" class="sr-only">Bulan</label>
+            <select id="filterMonth" class="field-control"></select>
+          </div>
+          <div class="field">
+            <label for="filterYear" class="sr-only">Tahun</label>
+            <select id="filterYear" class="field-control"></select>
+          </div>
+          <div class="field filter-area">
+            <label for="filterArea" class="sr-only">Area</label>
+            <select id="filterArea" class="field-control"></select>
+          </div>
+          <button id="refreshButton" type="button" class="btn btn-secondary refresh-btn" aria-label="Refresh data" title="Refresh data">
+            <i data-lucide="refresh-cw" aria-hidden="true"></i><span class="sr-only">Refresh</span>
+          </button>
+        </div>
+        <div class="exports">
+          <label class="checkbox-label" for="keepSpk"><input id="keepSpk" type="checkbox"><span>Sertakan SPK ALL</span></label>
+          <button id="downloadMonitoring" type="button" class="btn btn-primary" disabled>
+            <i data-lucide="download" aria-hidden="true"></i><span>Download Monitoring</span>
+          </button>
+          <button id="downloadOsr" type="button" class="btn btn-secondary" disabled>
+            <i data-lucide="download" aria-hidden="true"></i><span>Download OSR</span>
+          </button>
+        </div>
+      </div>
+
+      <div id="yearWarning" class="connection" data-kind="warning" role="status" hidden>
+        <i data-lucide="alert-triangle" aria-hidden="true"></i>
+        <div class="connection-copy"><span class="connection-title">Periode belum terverifikasi.</span> <span id="yearWarningText"></span></div>
+      </div>
+      <div id="dashboardError" class="connection" data-kind="error" role="alert" hidden>
+        <i data-lucide="circle-alert" aria-hidden="true"></i>
+        <div class="connection-copy"><span class="connection-title">Gagal memuat SPK.</span> <span id="dashboardErrorText"></span></div>
+      </div>
+
+      <section class="kpi-grid" aria-label="Indikator kinerja utama">
+        <article class="kpi-card">
+          <button type="button" id="kpiSpkButton" class="kpi-label kpi-link" aria-label="Lihat seluruh transaksi SPK" disabled><span>Total SPK</span><i data-lucide="arrow-up-right" aria-hidden="true"></i></button>
+          <div class="kpi-value"><span id="kpiSpk">—</span><span class="kpi-target">/ <span id="kpiTargetSpk">—</span></span></div>
+          <div class="kpi-detail"><strong id="kpiSpkAch">—</strong> tercapai</div>
+          <div class="kpi-track" aria-hidden="true"><span id="spkTrack"></span></div>
+        </article>
+        <article class="kpi-card">
+          <button type="button" id="kpiDoButton" class="kpi-label kpi-link" aria-label="Lihat transaksi DO" disabled><span>Total DO</span><i data-lucide="arrow-up-right" aria-hidden="true"></i></button>
+          <div class="kpi-value"><span id="kpiDo">—</span><span class="kpi-target">/ <span id="kpiTargetDo">—</span></span></div>
+          <div class="kpi-detail"><strong id="kpiDoAch">—</strong> tercapai · Konversi <strong id="kpiConversion">—</strong></div>
+          <div class="kpi-track" aria-hidden="true"><span id="doTrack"></span></div>
+        </article>
+        <article class="kpi-card">
+          <button type="button" id="kpiOsButton" class="kpi-label kpi-link" aria-label="Lihat transaksi outstanding" disabled><span>Outstanding</span><i data-lucide="arrow-up-right" aria-hidden="true"></i></button>
+          <div id="kpiPending" class="kpi-value">—</div>
+          <div class="kpi-detail kpi-note"><span><strong id="kpiPendingCount">—</strong> Pending</span><span aria-hidden="true">·</span><span><strong id="kpiValidCount">—</strong> Valid</span></div>
+          <div id="kpiPendingNote" class="kpi-detail sr-only">SPK belum DO</div>
+        </article>
+        <article class="kpi-card">
+          <button type="button" id="kpiMscpButton" class="kpi-label kpi-link" aria-label="Lihat komposisi transaksi kredit ACC" disabled><span>MSCP ACC</span><i data-lucide="arrow-up-right" aria-hidden="true"></i></button>
+          <div id="kpiMscp" class="kpi-value">—</div>
+          <div class="kpi-note"><span id="kpiMscpBadge" class="badge badge-slate">Target 60%</span><span id="kpiMscpDetail" class="kpi-detail">—</span></div>
+        </article>
+      </section>
+
+      <div class="command-grid">
+        <section class="card priority-card" aria-labelledby="analysisHeading">
+          <div class="card-head">
+            <div class="title-group">
+              <h3 id="analysisHeading" class="card-title section-title">Prioritas Tindak Lanjut</h3>
+              <p id="analysisLead" class="priority-lead">Memuat analisis…</p>
+            </div>
+          </div>
+          <div id="analysisList" class="action-list"></div>
+          <div id="analysisBrief" class="insight-footer" hidden></div>
+        </section>
+
+        <section id="radarPanel" class="card radar-card" aria-labelledby="radarHeading">
+          <div class="card-head">
+            <h3 id="radarHeading" class="card-title section-title">Outstanding SPK</h3>
+            <div class="radar-filters" role="group" aria-label="Filter kendala outstanding">
+              <button type="button" id="radarAll" class="radar-filter" data-radar="all" aria-pressed="true">Semua</button>
+              <button type="button" id="radarLeasingFilter" class="radar-filter" data-radar="leasing" aria-pressed="false">Leasing</button>
+              <button type="button" id="radarStockFilter" class="radar-filter" data-radar="stock" aria-pressed="false">Stok</button>
+            </div>
+          </div>
+          <div class="table-scroll" tabindex="0" aria-label="Tabel outstanding SPK">
+            <table class="radar-table">
+              <thead>
+                <tr>
+                  <th scope="col">Customer</th>
+                  <th scope="col">Sales</th>
+                  <th scope="col">Tipe</th>
+                  <th scope="col">Kendala</th>
+                  <th scope="col">Info terakhir</th>
+                  <th scope="col"><span class="sr-only">Detail</span></th>
+                </tr>
+              </thead>
+              <tbody id="radarTableBody"></tbody>
+            </table>
+          </div>
+          <div class="radar-foot">
+            <button type="button" id="radarToggle" class="btn-link" hidden>Lihat semua</button>
+            <span id="radarCount" aria-live="polite">—</span>
+          </div>
+          <div class="sr-only">Total O/S: <span id="radarTotal">—</span>; Leasing: <span id="radarLeasing">—</span>; stok: <span id="radarStock">—</span>.</div>
+        </section>
+      </div>
+
+      <div class="performance-grid">
+        <section class="card people-panel" aria-labelledby="peopleHeading">
+          <div class="card-head">
+            <div class="title-group">
+              <h3 id="peopleHeading" class="card-title section-title">Performa Sales</h3>
+              <p class="card-subtitle">Realisasi vs target DO</p>
+            </div>
+          </div>
+          <div class="table-scroll" tabindex="0" aria-label="Tabel performa sales">
+            <table class="people-table">
+              <thead id="peopleTableHead">
+                <tr>
+                  <th scope="col" class="sort-th" data-sort="nama" aria-sort="ascending"><button type="button">Sales <span class="sort-indicator">↑</span></button></th>
+                  <th scope="col" class="sort-th" data-sort="team" aria-sort="none"><button type="button">Team <span class="sort-indicator">↕</span></button></th>
+                  <th scope="col" class="sort-th" data-sort="area" aria-sort="none"><button type="button">Area <span class="sort-indicator">↕</span></button></th>
+                  <th scope="col" class="sort-th num" data-sort="spk" aria-sort="none"><button type="button">SPK <span class="sort-indicator">↕</span></button></th>
+                  <th scope="col" class="sort-th num" data-sort="do" aria-sort="none"><button type="button">DO <span class="sort-indicator">↕</span></button></th>
+                  <th scope="col" class="sort-th num" data-sort="targetDo" aria-sort="none"><button type="button">Target DO <span class="sort-indicator">↕</span></button></th>
+                  <th scope="col" class="sort-th num" data-sort="ach" aria-sort="none"><button type="button">Ach <span class="sort-indicator">↕</span></button></th>
+                </tr>
+              </thead>
+              <tbody id="peopleTableBody"></tbody>
+              <tfoot id="peopleTableFoot"></tfoot>
+            </table>
+          </div>
+          <div class="card-body card-foot-note">
+            <p class="field-help"><span class="risk-dot" aria-hidden="true"></span> Perlu perhatian: 0 DO atau pencapaian DO kurang dari 50% target.</p>
+          </div>
+        </section>
+
+        <section class="card product-panel" aria-labelledby="productHeading">
+          <div class="card-head">
+            <h3 id="productHeading" class="card-title section-title">SPK vs DO per Tipe</h3>
+            <div class="legend chart-legend">
+              <span class="legend-item"><span class="legend-dot legend-spk"></span>SPK</span>
+              <span class="legend-item"><span class="legend-dot legend-do"></span>DO</span>
+            </div>
+          </div>
+          <div class="card-body">
+            <div id="productChartBox" class="chart-box" hidden>
+              <canvas id="productChart" aria-label="Grafik horizontal SPK dan DO per tipe mobil" role="img"></canvas>
+            </div>
+            <div id="productFallback" class="bar-list" aria-label="Data SPK dan DO per tipe"></div>
+            <p id="productNote" class="card-note"></p>
+          </div>
+        </section>
+
+        <section class="card pricing-panel" aria-labelledby="pricingHeading">
+          <div class="card-head">
+            <h3 id="pricingHeading" class="card-title section-title">Komposisi Leasing</h3>
+          </div>
+          <div class="card-body">
+            <div class="composition-bar" id="pricingBar" role="img" aria-label="Komposisi metode pembayaran"></div>
+            <div id="pricingRows"></div>
+            <p id="pricingNote" class="card-note"></p>
+          </div>
+        </section>
+
+        <section class="card activity-panel" aria-labelledby="activityHeading">
+          <div class="card-head">
+            <h3 id="activityHeading" class="card-title section-title">Sumber Prospek</h3>
+            <span class="field-help">Volume SPK · Realisasi DO</span>
+          </div>
+          <div class="card-body">
+            <div id="activityRows" class="bar-list"></div>
+            <p id="activityNote" class="card-note"></p>
+          </div>
+        </section>
+      </div>
+
+      <p class="dashboard-method">Definisi: Total SPK menghitung semua transaksi termasuk CANCEL; DO hanya status DO; O/S hanya PENDING dan VALID. MSCP ACC menggunakan SPK kredit dengan leasing terisi (tidak termasuk CASH). Export mencakup seluruh area sesuai endpoint backend.</p>
+    </section>
+
+    <section id="panelMaster" role="tabpanel" aria-labelledby="tabMaster" hidden>
+      <div class="page-head">
+        <div>
+          <h2 class="page-title">Kelola master data</h2>
+          <p class="page-description">Perubahan di sini langsung memperbarui database Google Sheets dan dropdown di Portal SPV setelah disimpan.</p>
+        </div>
+        <div class="master-save-actions">
+          <button id="saveMasterBtn" type="button" class="btn btn-primary" disabled>
+            <i data-lucide="save" aria-hidden="true"></i><span>Simpan Semua Perubahan ke Database</span>
+          </button>
+          <span class="draft-status" id="draftStatus" aria-live="polite">Memuat master data…</span>
+        </div>
+      </div>
+
+      <div class="master-stack">
+        <section class="card" aria-labelledby="salesMasterHeading">
+          <div class="card-head">
+            <div>
+              <h3 id="salesMasterHeading" class="card-title">Manajemen sales, team &amp; target bulanan</h3>
+              <p class="card-subtitle">Edit identitas, penempatan, grade, serta target SPK dan DO.</p>
+            </div>
+            <span id="salesMasterCount" class="draft-status">—</span>
+          </div>
+          <div class="master-tools">
+            <div class="search-wrap">
+              <label class="sr-only" for="searchSales">Cari sales, team, atau area</label>
+              <span class="search-icon"><i data-lucide="search" aria-hidden="true"></i></span>
+              <input type="search" id="searchSales" class="field-control" placeholder="Cari nama sales, team, area…">
+            </div>
+            <button type="button" id="addSalesBtn" class="btn btn-secondary" disabled>
+              <i data-lucide="plus" aria-hidden="true"></i><span>Tambah Sales</span>
+            </button>
+          </div>
+          <div class="table-scroll" tabindex="0" aria-label="Editor data sales">
+            <table class="master-table">
+              <thead>
+                <tr>
+                  <th scope="col">Nama Sales</th>
+                  <th scope="col">Team / SF</th>
+                  <th scope="col">Grade</th>
+                  <th scope="col">Area / SSP</th>
+                  <th scope="col" class="num">Target SPK</th>
+                  <th scope="col" class="num">Target DO</th>
+                  <th scope="col" class="num">Hapus</th>
+                </tr>
+              </thead>
+              <tbody id="masterSalesBody"></tbody>
+            </table>
+          </div>
+          <div class="card-body master-foot-note">
+            <p class="field-help">NPK dan tanggal masuk sales yang sudah terdaftar tetap dipertahankan saat penyimpanan. Klik Simpan Semua Perubahan untuk menerapkan draft.</p>
+          </div>
+        </section>
+
+        <section aria-labelledby="dropdownHeading">
+          <div class="page-head dropdown-section-head">
+            <div>
+              <h3 id="dropdownHeading" class="card-title">Manajemen daftar dropdown standar</h3>
+              <p class="page-description">Pilihan yang digunakan pada input dan pemutakhiran data SPK.</p>
+            </div>
+          </div>
+          <div id="dropdownCards" class="dropdown-grid"></div>
+        </section>
+      </div>
+    </section>
+  </main>
+
+  <dialog id="detailDrawer" class="detail-drawer" aria-labelledby="drawerTitle">
+    <div class="drawer-head">
+      <div class="min-w-0">
+        <button id="drawerBack" type="button" class="btn-link drawer-back" hidden><i data-lucide="arrow-left" aria-hidden="true"></i>Kembali</button>
+        <h2 id="drawerTitle">Detail SPK</h2>
+        <p id="drawerSubtitle" class="drawer-subtitle"></p>
+      </div>
+      <button id="closeDrawer" type="button" class="icon-button" aria-label="Tutup detail"><i data-lucide="x" aria-hidden="true"></i></button>
+    </div>
+    <div id="drawerBody" class="drawer-body"></div>
+    <div class="drawer-footer"><button id="dismissDrawer" type="button" class="btn btn-secondary">Tutup</button></div>
+  </dialog>
+
+  <dialog id="salesModal" class="modal" aria-labelledby="salesModalHeading">
+    <div class="modal-head">
+      <div>
+        <h2 id="salesModalHeading" class="modal-title">Tambah sales</h2>
+        <p class="card-subtitle">Sales baru akan masuk ke draft master data.</p>
+      </div>
+      <button id="closeSalesModal" type="button" class="icon-button" aria-label="Tutup modal"><i data-lucide="x" aria-hidden="true"></i></button>
+    </div>
+    <form id="salesForm" class="modal-form" autocomplete="off">
+      <div class="modal-scroll">
+        <div id="salesModalError" class="modal-errors" role="alert" hidden></div>
+        <div class="modal-grid">
+          <div class="field"><label for="newName" class="field-label">Nama Sales *</label><input id="newName" name="nama" type="text" class="field-control" required placeholder="Nama lengkap"></div>
+          <div class="field"><label for="newTeam" class="field-label">Team / SF *</label><select id="newTeam" name="team" class="field-control" required></select></div>
+          <div class="field"><label for="newGrade" class="field-label">Grade *</label><select id="newGrade" name="grade" class="field-control" required></select></div>
+          <div class="field"><label for="newArea" class="field-label">Area / SSP *</label><select id="newArea" name="area" class="field-control" required></select></div>
+          <div class="field"><label for="newNpk" class="field-label">NPK</label><input id="newNpk" name="npk" type="text" class="field-control" placeholder="Nomor pegawai"></div>
+          <div class="field"><label for="newJoinDate" class="field-label">Tanggal masuk</label><input id="newJoinDate" name="tglMasuk" type="date" class="field-control"></div>
+          <div class="field"><label for="newTargetSpk" class="field-label">Target SPK *</label><input id="newTargetSpk" name="targetSpk" type="number" min="0" step="1" class="field-control" value="0" required></div>
+          <div class="field"><label for="newTargetDo" class="field-label">Target DO *</label><input id="newTargetDo" name="targetDo" type="number" min="0" step="1" class="field-control" value="0" required></div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" id="cancelSalesModal" class="btn btn-secondary">Batal</button>
+        <button type="submit" class="btn btn-primary"><i data-lucide="plus" aria-hidden="true"></i><span>Tambah ke draft</span></button>
+      </div>
+    </form>
+  </dialog>
+
+  <div id="toastRegion" class="toast-region" aria-live="polite" aria-atomic="false"></div>
+  <noscript><div class="shell main">Aktifkan JavaScript pada browser agar dashboard dapat digunakan.</div></noscript>
+</body>
+</html>
