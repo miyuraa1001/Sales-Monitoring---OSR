@@ -1,14 +1,18 @@
 /**
  * Centralized application configuration, constants, and demo seed data.
- * Edit GAS_URL here once to connect both Admin and SPV portals to Google Apps Script.
+ *
+ * Backend connection uses the Vercel Serverless Proxy at `/api/gas`.
+ * GAS_URL and API_SECRET are stored ONLY in Vercel Environment Variables
+ * (never in frontend code or this repository).
+ * When opened locally via file://, the app automatically runs in Demo Mode.
  */
 (function (global) {
   'use strict';
 
   const App = (global.App = global.App || {});
 
-  const GAS_URL = 'GANTI_DENGAN_WEB_APP_URL_APPS_SCRIPT';
-  const DEMO_MODE = !GAS_URL.trim() || GAS_URL.trim() === 'GANTI_DENGAN_WEB_APP_URL_APPS_SCRIPT';
+  const API_ENDPOINT = '/api/gas';
+  const DEMO_MODE = Boolean(global.location && global.location.protocol === 'file:');
 
   const BRANCH = 'DSO Lampung A. Yani (D660)';
   const MONTHS = [
@@ -105,7 +109,7 @@
   };
 
   App.Config = {
-    GAS_URL,
+    API_ENDPOINT,
     DEMO_MODE,
     BRANCH,
     MONTHS,

@@ -5,7 +5,7 @@
   'use strict';
 
   const App = (global.App = global.App || {});
-  const { GAS_URL, DEMO_MODE } = App.Config;
+  const { API_ENDPOINT, DEMO_MODE } = App.Config;
 
   const $ = id => document.getElementById(id);
 
@@ -131,10 +131,9 @@
   }
 
   async function gasRequest(action, { query = {}, post = null, timeoutMs = 30000 } = {}) {
-    if (DEMO_MODE) throw new Error('GAS_URL belum diisi.');
-    if (!isHttpUrl(GAS_URL.trim())) throw new Error('GAS_URL bukan URL HTTP(S) yang valid.');
+    if (DEMO_MODE) throw new Error('Mode demo aktif (file lokal).');
 
-    const url = new URL(GAS_URL.trim());
+    const url = new URL(API_ENDPOINT, global.location.origin);
     const controller = new AbortController();
     const timer = global.setTimeout(() => controller.abort(), timeoutMs);
     let init = { method: 'GET', signal: controller.signal, redirect: 'follow', cache: 'no-store' };
@@ -142,7 +141,7 @@
     if (post) {
       init = {
         method: 'POST',
-        headers: { 'Content-Type': 'text/plain;charset=UTF-8' },
+        headers: { 'Content-Type': 'application/json;charset=UTF-8' },
         body: JSON.stringify(post),
         signal: controller.signal,
         redirect: 'follow'
@@ -154,16 +153,16 @@
 
     try {
       const response = await fetch(url.toString(), init);
-      if (!response.ok) throw new Error('Server merespons HTTP ' + response.status + '.');
-      let data;
+      let data = null;
       try {
         data = await response.json();
       } catch (_) {
-        throw new Error('Respons bukan JSON yang valid. Periksa URL deployment dan izin akses Google Apps Script.');
+        if (!response.ok) throw new Error('Server merespons HTTP ' + response.status + '.');
+        throw new Error('Respons server bukan JSON yang valid. Periksa konfigurasi deployment.');
       }
-      if (!data || data.ok !== true) {
+      if (!response.ok || !data || data.ok !== true) {
         const detail = data && (data.message || data.error);
-        throw new Error(typeof detail === 'string' && detail ? detail : 'Server menolak permintaan.');
+        throw new Error(typeof detail === 'string' && detail ? detail : 'Server menolak permintaan (HTTP ' + response.status + ').');
       }
       return data;
     } catch (error) {
@@ -171,7 +170,7 @@
         throw new Error('Waktu koneksi habis. Periksa jaringan dan coba muat ulang; verifikasi hasil sebelum mengulang penyimpanan.');
       }
       if (error instanceof TypeError) {
-        throw new Error('Gagal terhubung ke Google Apps Script. Periksa jaringan, deployment, dan izin CORS.');
+        throw new Error('Gagal terhubung ke server API. Periksa koneksi jaringan Anda.');
       }
       throw error;
     } finally {
