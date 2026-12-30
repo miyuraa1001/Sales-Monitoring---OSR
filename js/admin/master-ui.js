@@ -42,6 +42,11 @@
             : state.dirty
               ? 'Ada perubahan yang belum disimpan'
               : 'Semua perubahan tersimpan';
+
+      const stickyBar = $('masterStickySaveBar');
+      const stickyBtn = $('masterStickySaveBtn');
+      if (stickyBar) stickyBar.hidden = !(state.dirty || state.saving);
+      if (stickyBtn) stickyBtn.disabled = !state.masterReady || !state.dirty || state.saving || state.masterLoading;
     }
 
     function markDirty() {

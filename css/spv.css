@@ -168,7 +168,17 @@ html { scroll-padding-top: 132px; }
 .field-control:focus { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
 .field-help { font-size: 11px; }
 textarea.field-control { min-height: 82px; }
-.form-footer { margin-top: 15px; border-top: 1px solid var(--border); padding-top: 15px; }
+.form-footer {
+  position: sticky;
+  bottom: 0;
+  z-index: 20;
+  margin-top: 16px;
+  padding: 14px 18px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  box-shadow: 0 -4px 16px rgba(15, 23, 42, .06);
+}
 .btn { border-radius: 6px; min-height: 42px; }
 .btn-secondary { border-color: var(--border); }
 .btn-sm { min-height: 32px; padding: 6px 11px; }

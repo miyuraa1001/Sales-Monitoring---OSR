@@ -910,7 +910,17 @@
       container.replaceChildren();
 
       if (logState.loading) {
-        container.append(node('div', 'card card-body empty-chart', 'Memuat data 5 sheet Log bulanan…'));
+        const skCard = node('section', 'card card-body');
+        skCard.setAttribute('aria-hidden', 'true');
+        const list = node('div', 'view-stack');
+        for (let i = 0; i < 5; i++) {
+          const line = node('span', 'skeleton-line');
+          line.style.height = i === 0 ? '20px' : '32px';
+          line.style.width = i === 0 ? '42%' : '100%';
+          list.append(line);
+        }
+        skCard.append(list);
+        container.append(skCard);
         return;
       }
       if (logState.error) {
@@ -976,6 +986,13 @@
         };
         logsContainer.addEventListener('input', markLogDirty);
         logsContainer.addEventListener('change', markLogDirty);
+      }
+
+      if ($('logStickySaveBtn')) {
+        $('logStickySaveBtn').addEventListener('click', () => {
+          const activeSave = logsContainer ? logsContainer.querySelector('.btn-primary') : null;
+          if (activeSave && !activeSave.disabled) activeSave.click();
+        });
       }
 
       render();

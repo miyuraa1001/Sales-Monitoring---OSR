@@ -543,6 +543,81 @@ tbody tr:hover {
   color: #FFFFFF !important;
 }
 
+/* Shared Skeleton Shimmer (#1 — Tables & Cards) */
+.skeleton-line {
+  display: block;
+  height: 13px;
+  border-radius: 6px;
+  background: linear-gradient(90deg, #E2E8F0 25%, #F1F5F9 50%, #E2E8F0 75%);
+  background-size: 200% 100%;
+  animation: base-shimmer 1.35s infinite linear;
+}
+
+.skeleton-line.is-sm {
+  height: 10px;
+  margin-top: 6px;
+  width: 62%;
+}
+
+.skeleton-line.is-pill {
+  height: 22px;
+  width: 72px;
+  border-radius: 999px;
+}
+
+body.dark-mode .skeleton-line {
+  background: linear-gradient(90deg, #1E293B 25%, #334155 50%, #1E293B 75%);
+  background-size: 200% 100%;
+}
+
+@keyframes base-shimmer {
+  from { background-position: 200% 0; }
+  to { background-position: -200% 0; }
+}
+
+/* Sticky Action / Save Bar (#8) */
+.sticky-save-bar {
+  position: sticky;
+  bottom: 12px;
+  z-index: 22;
+  margin-top: 16px;
+  padding: 12px 18px;
+  border-radius: 12px;
+  border: 1px solid #FECACA;
+  background: var(--surface);
+  box-shadow: 0 8px 24px rgba(15, 23, 42, .1);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.sticky-save-bar[hidden] {
+  display: none;
+}
+
+.sticky-save-copy {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--text);
+}
+
+.sticky-save-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 99px;
+  background: #D97706;
+  flex: 0 0 8px;
+}
+
+body.dark-mode .sticky-save-bar {
+  background: #111827;
+  border-color: rgba(248, 113, 113, .35);
+}
+
 /* Toast Notifications + Countdown Bar (#3) */
 .toast-region {
   position: fixed;
@@ -872,7 +947,8 @@ tbody tr:hover {
   }
   .toast,
   .toast-progress,
-  .top-progress-fill {
+  .top-progress-fill,
+  .skeleton-line {
     animation: none !important;
   }
   .btn:active:not(:disabled),

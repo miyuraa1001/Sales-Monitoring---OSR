@@ -25,21 +25,40 @@
     }
 
     function drawTableMessage(title, description, mode = 'empty') {
+      if (mode === 'loading') {
+        const frag = document.createDocumentFragment();
+        for (let i = 0; i < 5; i++) {
+          const tr = node('tr');
+          tr.setAttribute('role', 'row');
+          tr.setAttribute('aria-hidden', 'true');
+          [
+            { cls: 'customer-cell', w: '72%', sub: true },
+            { cls: '', w: '64%', sub: true },
+            { cls: '', w: '56%', sub: false },
+            { cls: '', w: '48%', sub: false },
+            { cls: '', pill: true },
+            { cls: 'action-cell', pill: true }
+          ].forEach(cfg => {
+            const td = node('td', cfg.cls);
+            td.setAttribute('role', 'cell');
+            const sk = node('span', cfg.pill ? 'skeleton-line is-pill' : 'skeleton-line');
+            if (cfg.w) sk.style.width = cfg.w;
+            td.append(sk);
+            if (cfg.sub) td.append(node('span', 'skeleton-line is-sm'));
+            tr.append(td);
+          });
+          frag.append(tr);
+        }
+        $('spkTableBody').replaceChildren(frag);
+        return;
+      }
+
       const tr = node('tr', 'empty-row');
       tr.setAttribute('role', 'row');
       const td = node('td', 'table-empty');
       td.colSpan = 6;
       td.setAttribute('role', 'cell');
-
-      if (mode === 'loading') {
-        const loading = node('div', 'empty-spinner');
-        const spinner = node('span', 'spinner');
-        spinner.setAttribute('aria-hidden', 'true');
-        loading.append(spinner, node('span', 'empty-title', title));
-        td.append(loading);
-      } else {
-        td.append(node('p', 'empty-title', title));
-      }
+      td.append(node('p', 'empty-title', title));
 
       if (description) td.append(node('p', 'empty-description', description));
       if (mode === 'error') {

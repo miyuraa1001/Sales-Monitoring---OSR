@@ -1360,6 +1360,24 @@
       text('exportOsrPeriodText', label);
     }
 
+    function renderSpkOsSkeleton() {
+      const body = $('spkOsTableBody');
+      if (!body) return;
+      const frag = document.createDocumentFragment();
+      for (let i = 0; i < 6; i++) {
+        const tr = node('tr');
+        ['78%', '64%', '72%', '60%', 'is-pill', 'is-pill', '44%'].forEach(spec => {
+          const td = node('td');
+          const sk = node('span', spec === 'is-pill' ? 'skeleton-line is-pill' : 'skeleton-line');
+          if (spec !== 'is-pill') sk.style.width = spec;
+          td.append(sk);
+          tr.append(td);
+        });
+        frag.append(tr);
+      }
+      body.replaceChildren(frag);
+    }
+
     function renderDashboard() {
       const filter = currentFilter();
       const spec = resolvePeriodSpec(filter.month, filter.year);
@@ -1375,6 +1393,7 @@
 
       if (loading) {
         text('dataStatus', 'Memuat data…');
+        renderSpkOsSkeleton();
         return;
       }
       if (!state.masterReady || !state.rowsReady || state.rowsError) {

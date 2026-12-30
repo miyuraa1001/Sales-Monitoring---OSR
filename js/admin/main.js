@@ -705,6 +705,9 @@
     $('salesModal').addEventListener('close', () => { document.body.style.overflow = ''; $('addSalesBtn').focus(); });
     $('salesForm').addEventListener('submit', masterUI.handleNewSales);
     $('saveMasterBtn').addEventListener('click', masterUI.handleSaveMaster);
+    if ($('masterStickySaveBtn')) {
+      $('masterStickySaveBtn').addEventListener('click', masterUI.handleSaveMaster);
+    }
 
     global.addEventListener('beforeunload', e => {
       const logDirty = logsUI && typeof logsUI.isDirty === 'function' && logsUI.isDirty();
