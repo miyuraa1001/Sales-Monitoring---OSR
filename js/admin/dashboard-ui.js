@@ -22,7 +22,8 @@
     fmt,
     pct,
     ratio,
-    clampPercent
+    clampPercent,
+    copyWithTick
   } = App.Utils;
   const {
     prettyMonth,
@@ -1263,6 +1264,17 @@
 
       if (view.type === 'transaction') {
         const row = view.row;
+        const idSpk = textValue(readValue(row, 'idSpk', 'id'));
+        if (idSpk) {
+          const idBar = node('div', 'drawer-actions-box');
+          const copyIdBtn = node('button', 'btn-copy');
+          copyIdBtn.type = 'button';
+          copyIdBtn.append(icon('copy'), node('span', '', 'Salin ID SPK'));
+          copyIdBtn.addEventListener('click', () => copyWithTick(idSpk, copyIdBtn, 'Salin ID SPK', 'Tersalin!'));
+          idBar.append(copyIdBtn);
+          body.append(idBar);
+        }
+
         const salesLookup = new Map(state.salesList.map(i => [nameKey(i.nama), i]));
         const addSec = (title, pairs) => {
           const sec = node('section', 'drawer-section');
@@ -1312,14 +1324,21 @@
             'Halo tim ' + (rowTeam(row, salesLookup) || salesOf(row) || '') +
             ', mohon update progres SPK a.n. ' + (customerOf(row) || '-') +
             ' (' + typeOf(row) + ', status ' + statusOf(row) + '). Terima kasih.';
+          const waActions = node('div', 'drawer-actions-box');
+          const copyMsgBtn = node('button', 'btn-copy');
+          copyMsgBtn.type = 'button';
+          copyMsgBtn.append(icon('copy'), node('span', '', 'Salin Pesan'));
+          copyMsgBtn.addEventListener('click', () => copyWithTick(msgInput.value, copyMsgBtn, 'Salin Pesan', 'Tersalin!'));
+
           const sendBtn = node('button', 'btn btn-secondary');
           sendBtn.type = 'button';
-          sendBtn.append(icon('message-circle'), node('span', '', 'Buka WhatsApp dengan Pesan Ini'));
+          sendBtn.append(icon('message-circle'), node('span', '', 'Buka WhatsApp'));
           sendBtn.addEventListener('click', () => {
             const url = 'https://wa.me/?text=' + encodeURIComponent(msgInput.value);
             global.open(url, '_blank', 'noopener,noreferrer');
           });
-          waBox.append(msgInput, sendBtn);
+          waActions.append(copyMsgBtn, sendBtn);
+          waBox.append(msgInput, waActions);
           waSec.append(waBox);
           body.append(waSec);
         }

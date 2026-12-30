@@ -5,7 +5,7 @@
   'use strict';
 
   const App = (global.App = global.App || {});
-  const { $, node, icon, refreshIcons, textValue } = App.Utils;
+  const { $, node, icon, refreshIcons, textValue, copyWithTick } = App.Utils;
   const {
     EDIT_FIELDS,
     statusValue,
@@ -190,7 +190,15 @@
       const customer = textValue(fieldValue(row, 'namaCustomer')) || 'Customer';
       const sales = textValue(fieldValue(row, 'sales'));
       $('modalCustomer').textContent = customer;
-      $('modalSpkId').textContent = 'ID SPK: ' + idSpk;
+      const spkIdEl = $('modalSpkId');
+      spkIdEl.replaceChildren(document.createTextNode('ID SPK: ' + idSpk + ' '));
+      const copyIdBtn = node('button', 'btn-copy');
+      copyIdBtn.type = 'button';
+      copyIdBtn.style.marginLeft = '6px';
+      copyIdBtn.append(icon('copy'), node('span', '', 'Salin ID'));
+      copyIdBtn.addEventListener('click', () => copyWithTick(idSpk, copyIdBtn, 'Salin ID', 'Tersalin!'));
+      spkIdEl.append(copyIdBtn);
+      refreshIcons();
       $('modalContext').textContent = [
         sales,
         textValue(fieldValue(row, 'sf')),

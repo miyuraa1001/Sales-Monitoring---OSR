@@ -206,7 +206,11 @@ tbody tr.is-selected { background: #FEF2F2; }
 tbody tr.is-selected td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
 tbody tr.is-selected .action-cell .btn { background: var(--accent); border-color: var(--accent); color: white; }
 .modal { position: fixed; inset: 0 0 0 auto; width: min(100%, 610px); max-height: 100dvh; height: 100dvh; margin: 0; border: 0; border-left: 1px solid var(--border); border-radius: 0; box-shadow: -8px 0 28px rgba(15, 23, 42, .065); }
-.modal::backdrop { background: rgba(15, 23, 42, .19); }
+.modal[open] { animation: spv-drawer-in .2s cubic-bezier(.2, .8, .2, 1) both; }
+.modal::backdrop { background: rgba(15, 23, 42, .28); backdrop-filter: blur(2px); animation: spv-backdrop-in .2s ease both; }
+@keyframes spv-drawer-in { from { opacity: 0; transform: translateX(28px); } to { opacity: 1; transform: translateX(0); } }
+@keyframes spv-backdrop-in { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .modal[open], .modal::backdrop { animation: none !important; } }
 .modal-head { min-height: 65px; padding: 17px 19px; align-items: center; }
 .modal-title { font-size: 19px; letter-spacing: -.025em; }
 .modal-scroll { flex: 1 1 auto; padding: 19px; }

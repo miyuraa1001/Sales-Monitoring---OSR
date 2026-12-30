@@ -210,6 +210,52 @@
   }
 
   /* ========================================================================
+     Copy-to-Clipboard Tick (#5 — Inline Check Feedback without Pop-up)
+     ======================================================================== */
+
+  async function copyWithTick(textToCopy, button, idleLabel = 'Salin', doneLabel = 'Tersalin!') {
+    const content = textValue(textToCopy);
+    if (!content || !button) return false;
+    let copied = false;
+    try {
+      if (global.navigator && global.navigator.clipboard && typeof global.navigator.clipboard.writeText === 'function') {
+        await global.navigator.clipboard.writeText(content);
+        copied = true;
+      }
+    } catch (_) {
+      // Fallback di bawah
+    }
+    if (!copied) {
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = content;
+        ta.setAttribute('readonly', '');
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.append(ta);
+        ta.select();
+        copied = document.execCommand('copy');
+        ta.remove();
+      } catch (_) {
+        copied = false;
+      }
+    }
+    if (!copied) return false;
+
+    if (button._copyTimer) global.clearTimeout(button._copyTimer);
+    button.classList.add('is-copied');
+    button.replaceChildren(icon('check'), node('span', '', doneLabel));
+    refreshIcons();
+    button._copyTimer = global.setTimeout(() => {
+      button._copyTimer = null;
+      button.classList.remove('is-copied');
+      button.replaceChildren(icon('copy'), node('span', '', idleLabel));
+      refreshIcons();
+    }, 1500);
+    return true;
+  }
+
+  /* ========================================================================
      Toast Notification (#3 — Slide-in + Countdown Bar, Pause on Hover)
      ======================================================================== */
 
@@ -339,6 +385,7 @@
     progressBar,
     setButtonLoading,
     flashButtonSuccess,
+    copyWithTick,
     showToast,
     gasRequest
   };

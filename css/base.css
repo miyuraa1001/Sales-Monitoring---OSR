@@ -543,6 +543,51 @@ tbody tr:hover {
   color: #FFFFFF !important;
 }
 
+/* Copy-to-Clipboard Tick Button (#5) */
+.btn-copy {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 9px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color .15s ease, color .15s ease, border-color .15s ease;
+}
+
+.btn-copy:hover {
+  color: var(--text);
+  border-color: #CBD5E1;
+}
+
+.btn-copy.is-copied {
+  color: #15803D !important;
+  border-color: #BBF7D0 !important;
+  background: #F0FDF4 !important;
+}
+
+body.dark-mode .btn-copy {
+  background: #0F172A;
+  border-color: #334155;
+  color: #94A3B8;
+}
+
+body.dark-mode .btn-copy.is-copied {
+  background: rgba(21, 128, 61, .22) !important;
+  border-color: rgba(134, 239, 172, .4) !important;
+  color: #86EFAC !important;
+}
+
+.btn-copy svg {
+  width: 13px;
+  height: 13px;
+}
+
 /* Shared Skeleton Shimmer (#1 — Tables & Cards) */
 .skeleton-line {
   display: block;
