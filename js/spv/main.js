@@ -78,7 +78,8 @@
   };
 
   function isSpvRestricted() {
-    return Boolean(state.user && state.user.role === 'SPV' && state.spvTeam);
+    const team = textValue(state.spvTeam).toUpperCase();
+    return Boolean(state.user && state.user.role === 'SPV' && team && team !== 'ALL');
   }
 
   function spvSalesNameSet() {
@@ -126,9 +127,7 @@
       const teamSales = state.salesList
         .filter(s => teamMatches(s.team, state.spvTeam) && s.nama)
         .map(s => s.nama);
-      if (teamSales.length) {
-        return masterOptions(teamSales);
-      }
+      return masterOptions(teamSales);
     }
     return masterOptions(state.master[name]);
   }
@@ -707,7 +706,8 @@
   function handleAuthenticated(user) {
     state.user = user;
     state.branch = user.branch || DEFAULT_BRANCH;
-    state.spvTeam = user.role === 'SPV' ? (user.teamSf || '') : '';
+    const rawTeam = textValue(user.teamSf).toUpperCase();
+    state.spvTeam = (user.role === 'SPV' && rawTeam && rawTeam !== 'ALL') ? rawTeam : '';
     state.master = getDefaultSpvMaster(state.branch);
     state.salesList = [];
     state.masterReady = false;
