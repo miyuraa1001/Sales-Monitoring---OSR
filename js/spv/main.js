@@ -23,6 +23,7 @@
     textValue,
     nameKey,
     setButtonLoading,
+    flashButtonSuccess,
     showToast,
     gasRequest
   } = App.Utils;
@@ -548,8 +549,10 @@
     $('resetForm').disabled = true;
     setButtonLoading($('submitCreate'), true, 'Simpan SPK', 'Menyimpan…', 'save');
 
+    let createOk = false;
     try {
       await createSpk(payload);
+      createOk = true;
       resetCreateForm();
       $('filterMonth').value = payload.bulan;
       $('filterStatus').value = '';
@@ -569,6 +572,7 @@
       lockSpvSfControl();
       $('resetForm').disabled = false;
       setButtonLoading($('submitCreate'), false, 'Simpan SPK', 'Menyimpan…', 'save');
+      if (createOk) flashButtonSuccess($('submitCreate'), 'Tersimpan', 'Simpan SPK', 'save');
       $('submitCreate').disabled = !state.masterReady;
     }
   }

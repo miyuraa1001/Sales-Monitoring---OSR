@@ -19,7 +19,8 @@
     nameKey,
     clone,
     fmt,
-    setButtonLoading
+    setButtonLoading,
+    flashButtonSuccess
   } = App.Utils;
   const { normalizeOptions } = App.AdminAnalytics;
 
@@ -409,6 +410,7 @@
           DEMO_MODE ? 'Dashboard diperbarui menggunakan master demo terbaru.' : 'Master Google Sheets dan target dashboard telah diperbarui.'
         );
         renderDashboard();
+        flashButtonSuccess($('saveMasterBtn'), 'Tersimpan', 'Simpan Semua Perubahan', 'save');
       } catch (error) {
         toast('error', 'Gagal menyimpan master', error.message);
       } finally {

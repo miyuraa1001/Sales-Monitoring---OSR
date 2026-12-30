@@ -32,6 +32,7 @@
     clone,
     integerTarget,
     setButtonLoading,
+    flashButtonSuccess,
     gasRequest
   } = App.Utils;
   const { prettyMonth, periodDefaults } = App.AdminAnalytics;
@@ -298,6 +299,7 @@
       logState.saving = true;
       if (triggerBtn) setButtonLoading(triggerBtn, true, idleLabel, 'Menyimpan…', 'save');
 
+      let savedOk = false;
       try {
         const actor = (state.user && state.user.nama) ? state.user.nama : 'ADMIN';
         const res = DEMO_MODE
@@ -316,6 +318,7 @@
             timeoutMs: 30000
           });
 
+        savedOk = true;
         toast(
           'success',
           'Log ' + logType + ' tersimpan',
@@ -330,7 +333,10 @@
         toast('error', 'Gagal menyimpan log ' + logType, err.message);
       } finally {
         logState.saving = false;
-        if (triggerBtn) setButtonLoading(triggerBtn, false, idleLabel, 'Menyimpan…', 'save');
+        if (triggerBtn) {
+          setButtonLoading(triggerBtn, false, idleLabel, 'Menyimpan…', 'save');
+          if (savedOk) flashButtonSuccess(triggerBtn, 'Tersimpan', idleLabel, 'save');
+        }
       }
     }
 
