@@ -130,7 +130,8 @@ test('5. Target 0 / belum ditetapkan => null ("unset"); target terisi sebagian =
   assert.strictEqual(resPartial.totals.targetDoStatus, 'partial');
   assert.strictEqual(resPartial.totals.targetDoConfigured, 2);
   assert.strictEqual(resPartial.totals.hariKerja, 25);
-  assert.strictEqual(resPartial.totals.productivityPerDay, 3 / 25);
+  assert.strictEqual(resPartial.totals.elapsedWorkDays, 24);
+  assert.strictEqual(resPartial.totals.productivityPerDay, 3 / 24);
 });
 
 test('6. SUMBER PROSPEK non-standar (pekerjaan) masuk "PERLU VERIFIKASI" tanpa mengubah data mentah', () => {
@@ -173,6 +174,32 @@ test('9. Perbandingan N-2, N-1, N & Agregasi Tim SPV', () => {
   assert.strictEqual(res.teams.length, 2);
   const bm = res.teams.find(t => t.team === 'TEAM BM');
   assert.ok(bm && bm.do === 2 && bm.targetDo === 9);
+});
+
+test('10. Smart Insight menghitung transaksi UNIK (ID_SPK) & Market Polreg anti double-counting TOTAL_ALL', () => {
+  const res = analytics.calculateDashboard(
+    SAMPLE_ROWS,
+    SAMPLE_SALES,
+    { month: 'DESEMBER', year: '2026', area: 'ALL' },
+    undefined,
+    {
+      referenceDate: '2026-12-30',
+      logs: {
+        market: [
+          { TIPE_MOBIL: 'SIGRA', TOTAL_MARKET: 200, MARKET_DAIHATSU: 60, RANK: 1 },
+          { TIPE_MOBIL: 'XENIA', TOTAL_MARKET: 100, MARKET_DAIHATSU: 30, RANK: 2 },
+          { TIPE_MOBIL: 'TOTAL_ALL', TOTAL_MARKET: 1000, MARKET_DAIHATSU: 250, RANK: 2 }
+        ]
+      }
+    }
+  );
+  // 5 outstanding items (id 4, 5, 7, 8, 10) semuanya unik meski masuk >1 kategori (mis. Ready + Aged)
+  assert.strictEqual(res.radar.uniquePriorityCount, 5);
+  // Market total HARUS 1000 (dari TOTAL_ALL), BUKAN 1300 (double count)
+  assert.strictEqual(res.marketSummary.totalMarket, 1000);
+  assert.strictEqual(res.marketSummary.marketDaihatsu, 250);
+  assert.strictEqual(res.marketSummary.marketShare, 25);
+  assert.strictEqual(res.marketSummary.detailRows.length, 2);
 });
 
 console.log('\nHasil: ' + passed + ' PASS, ' + failed + ' FAIL\n');

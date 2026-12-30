@@ -50,15 +50,15 @@
   } = App.AdminAnalytics;
 
   const VIEW_META = {
-    dashboard: { panel: 'panelDashboard', title: 'Ringkasan Kinerja Cabang', showFilters: true },
-    spkos: { panel: 'panelSpkOs', title: 'SPK & Outstanding', showFilters: true },
-    sales: { panel: 'panelSales', title: 'Performa Sales & Tim', showFilters: true },
-    product: { panel: 'panelProduct', title: 'Analisis Produk & Stok', showFilters: true },
-    leasing: { panel: 'panelLeasing', title: 'Leasing & MSCP ACC', showFilters: true },
-    market: { panel: 'panelMarket', title: 'Analisis Pasar & Kompetitor', showFilters: true },
-    logs: { panel: 'panelLogs', title: 'Input Log Bulanan', showFilters: false },
-    master: { panel: 'panelMaster', title: 'Kelola Master Data', showFilters: false },
-    export: { panel: 'panelExport', title: 'Export Laporan', showFilters: true }
+    dashboard: { panel: 'panelDashboard', title: 'Ringkasan Kinerja Cabang', showFilters: true, showAreaAndAdv: true },
+    spkos: { panel: 'panelSpkOs', title: 'SPK & Outstanding', showFilters: true, showAreaAndAdv: true },
+    sales: { panel: 'panelSales', title: 'Performa Sales & Tim', showFilters: true, showAreaAndAdv: true },
+    product: { panel: 'panelProduct', title: 'Analisis Produk & Stok', showFilters: true, showAreaAndAdv: false },
+    leasing: { panel: 'panelLeasing', title: 'Leasing & MSCP ACC', showFilters: true, showAreaAndAdv: true },
+    market: { panel: 'panelMarket', title: 'Analisis Pasar & Kompetitor', showFilters: true, showAreaAndAdv: false },
+    logs: { panel: 'panelLogs', title: 'Input Log Bulanan', showFilters: false, showAreaAndAdv: false },
+    master: { panel: 'panelMaster', title: 'Kelola Master Data', showFilters: false, showAreaAndAdv: false },
+    export: { panel: 'panelExport', title: 'Export Laporan', showFilters: true, showAreaAndAdv: false }
   };
 
   const state = {
@@ -85,7 +85,8 @@
     masterError: '',
     refreshing: false,
     exporting: new Set(),
-    sort: { key: 'do', direction: -1 },
+    sort: { key: 'ach', direction: -1 },
+    spkPage: 1,
     chart: null,
     cumChart: null,
     radarExpanded: false,
@@ -366,11 +367,20 @@
 
   function switchView(viewKey) {
     if (!VIEW_META[viewKey]) return;
+    if (state.tab === 'logs' && viewKey !== 'logs' && logsUI && typeof logsUI.isDirty === 'function' && logsUI.isDirty()) {
+      const ok = global.confirm('Ada perubahan pada Input Log Bulanan yang belum disimpan. Yakin ingin pindah halaman?');
+      if (!ok) return;
+      if (typeof logsUI.clearDirty === 'function') logsUI.clearDirty();
+    }
     state.tab = viewKey;
     const meta = VIEW_META[viewKey];
 
     document.querySelectorAll('.nav-item[data-view]').forEach(btn => {
-      btn.setAttribute('aria-selected', String(btn.dataset.view === viewKey));
+      const active = btn.dataset.view === viewKey;
+      btn.setAttribute('aria-selected', String(active));
+      if (active && typeof btn.scrollIntoView === 'function') {
+        btn.scrollIntoView({ block: 'nearest' });
+      }
     });
     Object.keys(VIEW_META).forEach(key => {
       const el = $(VIEW_META[key].panel);
@@ -379,6 +389,12 @@
 
     $('viewTitle').textContent = meta.title;
     $('globalFilterSection').hidden = !meta.showFilters;
+    if ($('filterArea')) $('filterArea').hidden = !meta.showAreaAndAdv;
+    if ($('advancedFilterToggle')) $('advancedFilterToggle').hidden = !meta.showAreaAndAdv;
+    if (!meta.showAreaAndAdv && $('advancedFilterPanel')) {
+      $('advancedFilterPanel').hidden = true;
+      if ($('advancedFilterToggle')) $('advancedFilterToggle').setAttribute('aria-expanded', 'false');
+    }
     closeMobileSidebar();
 
     if (viewKey === 'logs') logsUI.ensureLoaded();
@@ -602,8 +618,44 @@
     });
 
     $('spkOsSearch').addEventListener('input', () => {
+      state.spkPage = 1;
       if (state.lastData) dashboardUI.renderSpkOsTable(state.lastData);
     });
+    ['spkFilterStatus', 'spkFilterOrigin', 'spkFilterIssue', 'spkFilterAging'].forEach(id => {
+      if ($(id)) {
+        $(id).addEventListener('change', () => {
+          state.spkPage = 1;
+          if (state.lastData) dashboardUI.renderSpkOsTable(state.lastData);
+        });
+      }
+    });
+    if ($('spkPrevPage')) {
+      $('spkPrevPage').addEventListener('click', () => {
+        if (state.spkPage > 1) {
+          state.spkPage--;
+          if (state.lastData) dashboardUI.renderSpkOsTable(state.lastData);
+        }
+      });
+    }
+    if ($('spkNextPage')) {
+      $('spkNextPage').addEventListener('click', () => {
+        state.spkPage++;
+        if (state.lastData) dashboardUI.renderSpkOsTable(state.lastData);
+      });
+    }
+
+    // Master Data 2 Subtabs (Master Sales & Master Dropdown)
+    if ($('masterSubSales') && $('masterSubDropdown')) {
+      const switchMasterSub = tab => {
+        const isSales = tab === 'sales';
+        $('masterSubSales').setAttribute('aria-pressed', String(isSales));
+        $('masterSubDropdown').setAttribute('aria-pressed', String(!isSales));
+        $('masterSalesSection').hidden = !isSales;
+        $('masterDropdownSection').hidden = isSales;
+      };
+      $('masterSubSales').addEventListener('click', () => switchMasterSub('sales'));
+      $('masterSubDropdown').addEventListener('click', () => switchMasterSub('dropdown'));
+    }
 
     $('peopleTableHead').querySelectorAll('[data-sort]').forEach(th => {
       th.querySelector('button').addEventListener('click', () => {
@@ -644,7 +696,8 @@
     $('saveMasterBtn').addEventListener('click', masterUI.handleSaveMaster);
 
     global.addEventListener('beforeunload', e => {
-      if (state.dirty || state.saving) {
+      const logDirty = logsUI && typeof logsUI.isDirty === 'function' && logsUI.isDirty();
+      if (state.dirty || state.saving || logDirty) {
         e.preventDefault();
         e.returnValue = '';
       }
@@ -661,6 +714,11 @@
     state.rows = [];
     state.lastData = null;
     $('appShell').hidden = true;
+    // Arahkan kembali ke halaman login utama index.html (desain premium & animasi)
+    if (!DEMO_MODE) {
+      global.location.href = 'index.html';
+      return;
+    }
     if (authCtrl) authCtrl.showGate();
   }
 

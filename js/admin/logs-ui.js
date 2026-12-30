@@ -69,6 +69,7 @@
       saving: false,
       initializing: false,
       loaded: false,
+      dirty: false,
       error: '',
       data: {
         sales: [],
@@ -277,6 +278,8 @@
           logState.kompetitorCatalog = res.kompetitorCatalog;
         }
         logState.loaded = true;
+        logState.dirty = false;
+        if ($('logDirtyBadge')) $('logDirtyBadge').hidden = true;
         if (notify) {
           toast('success', 'Log bulanan dimuat', prettyMonth(MONTHS[logState.bulan - 1]) + ' ' + logState.tahun);
         }
@@ -942,12 +945,43 @@
       YEARS.forEach(y => yearSel.append(new Option(y, y)));
       yearSel.value = String(logState.tahun);
 
-      monthSel.addEventListener('change', () => loadLogs(false));
-      yearSel.addEventListener('change', () => loadLogs(false));
+      monthSel.addEventListener('change', () => {
+        if (logState.dirty && !global.confirm('Ada perubahan belum disimpan. Ganti periode dan buang perubahan?')) {
+          monthSel.value = String(logState.bulan);
+          return;
+        }
+        loadLogs(false);
+      });
+      yearSel.addEventListener('change', () => {
+        if (logState.dirty && !global.confirm('Ada perubahan belum disimpan. Ganti periode dan buang perubahan?')) {
+          yearSel.value = String(logState.tahun);
+          return;
+        }
+        loadLogs(false);
+      });
       $('loadLogsBtn').addEventListener('click', () => loadLogs(true));
       $('initPeriodBtn').addEventListener('click', handleInitNewPeriod);
 
+      const logsContainer = $('logsContent');
+      if (logsContainer) {
+        const markLogDirty = () => {
+          logState.dirty = true;
+          if ($('logDirtyBadge')) $('logDirtyBadge').hidden = false;
+        };
+        logsContainer.addEventListener('input', markLogDirty);
+        logsContainer.addEventListener('change', markLogDirty);
+      }
+
       render();
+    }
+
+    function isDirty() {
+      return Boolean(logState.dirty);
+    }
+
+    function clearDirty() {
+      logState.dirty = false;
+      if ($('logDirtyBadge')) $('logDirtyBadge').hidden = true;
     }
 
     function ensureLoaded() {
@@ -970,7 +1004,9 @@
       render,
       loadLogs,
       ensureLoaded,
-      resetForBranch
+      resetForBranch,
+      isDirty,
+      clearDirty
     };
   }
 

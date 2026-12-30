@@ -140,6 +140,12 @@
         remove.title = 'Hapus dari draft';
         remove.append(icon('trash-2'));
         remove.addEventListener('click', () => {
+          const salesNameKey = nameKey(sales.nama);
+          const hasHistory = Array.isArray(state.rows) && state.rows.some(r => nameKey(r.sales || r.SALES) === salesNameKey);
+          if (hasHistory) {
+            toast('error', 'Sales tidak dapat dihapus', (sales.nama || 'Sales') + ' masih tercatat pada transaksi historis SPK.');
+            return;
+          }
           const removed = state.draftSales.splice(index, 1)[0];
           markDirty();
           renderSalesEditor();
@@ -155,8 +161,18 @@
     }
 
     function dropdownInUse(key, value) {
-      if (key === 'sf') return state.draftSales.some(sales => nameKey(sales.team) === nameKey(value));
-      if (key === 'cabang') return state.draftSales.some(sales => nameKey(sales.area) === nameKey(value));
+      const target = nameKey(value);
+      if (key === 'sf') {
+        if (state.draftSales.some(sales => nameKey(sales.team) === target)) return true;
+        if (Array.isArray(state.rows) && state.rows.some(r => nameKey(r.sf || r.SF) === target)) return true;
+      }
+      if (key === 'cabang') {
+        if (state.draftSales.some(sales => nameKey(sales.area) === target)) return true;
+        if (Array.isArray(state.rows) && state.rows.some(r => nameKey(r.area || r.cabang) === target)) return true;
+      }
+      if (key === 'tipe' && Array.isArray(state.rows) && state.rows.some(r => nameKey(r.tipe) === target)) return true;
+      if (key === 'leasing' && Array.isArray(state.rows) && state.rows.some(r => nameKey(r.leasing) === target)) return true;
+      if (key === 'sumberProspek' && Array.isArray(state.rows) && state.rows.some(r => nameKey(r.sumberProspek) === target)) return true;
       return false;
     }
 

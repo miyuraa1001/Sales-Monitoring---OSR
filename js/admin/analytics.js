@@ -819,14 +819,30 @@
       mscpDeltaPp: (sumN1.hasData && sumN.mscp !== null && sumN1.mscp !== null) ? (sumN.mscp - sumN1.mscp) : null
     };
 
-    // 13. Smart Insight Deterministik
+    // 13. Smart Insight Deterministik (menghitung transaksi UNIK berdasarkan ID_SPK — tidak double-count)
+    const uniqueFollowUpIds = new Set();
+    radar.items.forEach(item => {
+      if (item.readyToDo || item.isAged || item.leasing || item.stock) {
+        const uid = textValue(readValue(item.row, 'idSpk', 'id')) || (customerOf(item.row) + '|' + salesOf(item.row) + '|' + readValue(item.row, 'tgl'));
+        uniqueFollowUpIds.add(uid);
+      }
+    });
+    radar.uniquePriorityCount = uniqueFollowUpIds.size;
+
+    // Hari kerja berjalan (estimasi hanya pada bulan berjalan berdasar tanggal hari ini vs total hari bulan)
+    const isCurrentMonth = selectedYearNum === refYear && selectedMonthNum === refMonth;
+    const elapsedWorkDays = (hariKerja && isCurrentMonth)
+      ? Math.max(1, Math.min(hariKerja, Math.round((refDay / daysInSelectedMonth) * hariKerja)))
+      : hariKerja;
+    totals.elapsedWorkDays = elapsedWorkDays;
+    totals.productivityPerDay = elapsedWorkDays ? doRows.length / elapsedWorkDays : null;
+
     const insights = [];
     if (radar.readyToDo > 0) {
-      insights.push(radar.readyToDo + ' SPK siap DO (Valid + Approve + Ready)');
+      insights.push(radar.readyToDo + ' SPK siap DO (Approve + Ready)');
     }
-    const followUpCount = radar.aged + radar.leasing + radar.stock;
-    if (followUpCount > 0) {
-      insights.push(followUpCount + ' transaksi perlu tindak lanjut');
+    if (radar.uniquePriorityCount > 0) {
+      insights.push(radar.uniquePriorityCount + ' transaksi unik perlu tindak lanjut');
     }
     if (totals.gapDo !== null && totals.gapDo > 0) {
       insights.push('Gap ' + totals.gapDo + ' DO menuju target');
@@ -846,6 +862,27 @@
     }
 
     const zeroDo = people.filter(item => item.inMaster && item.do === 0);
+
+    // 14. Ringkasan Market Polreg (anti double-counting: TOTAL_ALL dipisah dari baris rinci)
+    const rawMarket = (extra.logs && Array.isArray(extra.logs.market)) ? extra.logs.market : [];
+    const totalAllRow = rawMarket.find(m => upper(m.TIPE_MOBIL) === 'TOTAL_ALL') || null;
+    const detailMarketRows = rawMarket.filter(m => upper(m.TIPE_MOBIL) !== 'TOTAL_ALL');
+    const daihatsuDetailRows = detailMarketRows.filter(m => upper(m.TIPE_MOBIL) !== 'NON-DAIHATSU');
+    const marketTotal = totalAllRow && totalAllRow.TOTAL_MARKET !== ''
+      ? Number(totalAllRow.TOTAL_MARKET)
+      : (detailMarketRows.length ? detailMarketRows.reduce((s, r) => s + Number(r.TOTAL_MARKET || 0), 0) : null);
+    const marketDaihatsu = totalAllRow && totalAllRow.MARKET_DAIHATSU !== ''
+      ? Number(totalAllRow.MARKET_DAIHATSU)
+      : (daihatsuDetailRows.length ? daihatsuDetailRows.reduce((s, r) => s + Number(r.MARKET_DAIHATSU || 0), 0) : null);
+    const marketSummary = {
+      hasData: rawMarket.length > 0,
+      totalMarket: marketTotal,
+      marketDaihatsu: marketDaihatsu,
+      marketShare: (marketTotal > 0 && marketDaihatsu !== null) ? (marketDaihatsu / marketTotal) * 100 : null,
+      rank: totalAllRow && totalAllRow.RANK !== '' ? Number(totalAllRow.RANK) : null,
+      detailRows: detailMarketRows,
+      daihatsuRows: daihatsuDetailRows
+    };
 
     return {
       rows,
@@ -869,6 +906,7 @@
       cumulative,
       comparison,
       insights,
+      marketSummary,
       logs: extra.logs || null,
       filter
     };

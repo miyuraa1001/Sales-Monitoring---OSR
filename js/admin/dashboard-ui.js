@@ -1,20 +1,14 @@
 /**
- * Executive Monitoring (Admin) — Dashboard & Analytical Views Renderer
- * Renders:
- *   - Smart Insight Banner (deterministic rules)
- *   - 4 Main KPI Cards + N-1 Delta Pills + Secondary KPI Strip
- *   - Cumulative Target vs Realisasi Chart (Chart.js) + N-2 / N-1 / N comparison
- *   - Prioritas Tindak Lanjut (Ready-to-DO, Aging > 14d, Leasing, Stock)
- *   - Performa Tim SPV (horizontal red progress bars)
- *   - Outstanding Prioritas table with Aging pills & carry-over tags
- *   - Ranking Sales, Produk & Stok (Log_Unit_Bulanan), Leasing & MSCP, Market Polreg & Kompetitor
- *   - Detail Drawer for transactions, sales, and unverified data audits
+ * Executive Monitoring (Admin) — Polished 9-View Dashboard & Analytics Renderer
+ * Dark-mode aware Chart.js charts, unique Smart Insights, paginated SPK & Outstanding,
+ * full Sales Ranking & Team Comparison, Product & Stock matrix, Leasing Donut/Bar,
+ * Market Polreg & Competitor charts, and interactive Detail Drawer with WhatsApp preview.
  */
 (function (global) {
   'use strict';
 
   const App = (global.App = global.App || {});
-  const { DEMO_MODE } = App.Config;
+  const { DEMO_MODE, STANDARD_CAR_TYPES } = App.Config;
   const {
     $,
     node,
@@ -22,6 +16,7 @@
     refreshIcons,
     text,
     textValue,
+    upper,
     nameKey,
     readValue,
     fmt,
@@ -44,7 +39,36 @@
     sortPeople
   } = App.AdminAnalytics;
 
+  const SPK_PAGE_SIZE = 15;
+
   function createDashboardUI(state) {
+    const charts = {
+      cum: null,
+      product: null,
+      team: null,
+      leasingDonut: null,
+      leasingBar: null,
+      marketShare: null,
+      competitor: null
+    };
+
+    function destroyChart(key) {
+      if (charts[key]) {
+        charts[key].destroy();
+        charts[key] = null;
+      }
+    }
+
+    function chartTheme() {
+      const dark = document.body.classList.contains('dark-mode');
+      return {
+        tick: dark ? '#94A3B8' : '#64748B',
+        grid: dark ? 'rgba(255,255,255,0.07)' : 'rgba(15,23,42,0.06)',
+        navy: dark ? '#93C5FD' : '#0F172A',
+        text: dark ? '#F8FAFC' : '#0F172A'
+      };
+    }
+
     function currentFilter() {
       return {
         month: $('filterMonth').value,
@@ -93,48 +117,51 @@
       el.hidden = false;
     }
 
+    function agingBadge(days, threshold) {
+      if (days === null || days === undefined) return node('span', 'aging-pill', '—');
+      const cls = days > threshold ? 'is-critical' : days >= Math.floor(threshold / 2) ? 'is-warning' : '';
+      return node('span', 'aging-pill ' + cls, fmt(days) + ' hari');
+    }
+
+    /* ======================================================================
+       VIEW 1: DASHBOARD UTAMA
+       ====================================================================== */
+
     function setKpis(data) {
       const { totals: t, pricing: p, comparison: cmp } = data;
 
-      // 1. SPK Resmi (VALID + DO)
       text('kpiSpk', fmt(t.spk));
       if (t.targetSpk !== null) {
-        $('kpiTargetSpkWrap').hidden = false;
         text('kpiTargetSpk', fmt(t.targetSpk));
         text('kpiSpkAch', pct(t.spkAch));
         $('spkTrack').style.width = clampPercent(t.spkAch) + '%';
         text('kpiSpkSub', t.targetSpkStatus === 'partial'
           ? 'Target terisi sebagian (' + t.targetSpkConfigured + '/' + t.targetSalesTotal + ' sales)'
-          : 'VALID + APPROVE + DO (tidak termasuk Pending)');
+          : 'VALID + APPROVE + DO (non-Pending)');
       } else {
-        $('kpiTargetSpkWrap').hidden = false;
         text('kpiTargetSpk', 'Belum ditetapkan');
         text('kpiSpkAch', '—');
         $('spkTrack').style.width = '0%';
-        text('kpiSpkSub', 'Target SPK belum ditetapkan di Log_Sales_Bulanan');
+        text('kpiSpkSub', 'Target SPK belum ditetapkan pada Input Log Bulanan');
       }
       setDeltaPill('kpiSpkDelta', cmp.spkDeltaPct, '%', cmp.prevLabel, false);
 
-      // 2. Realisasi DO
       text('kpiDo', fmt(t.do));
       if (t.targetDo !== null) {
-        $('kpiTargetDoWrap').hidden = false;
         text('kpiTargetDo', fmt(t.targetDo));
         text('kpiDoAch', pct(t.doAch));
         $('doTrack').style.width = clampPercent(t.doAch) + '%';
         text('kpiDoSub', t.targetDoStatus === 'partial'
           ? 'Target DO terisi sebagian (' + t.targetDoConfigured + '/' + t.targetSalesTotal + ' sales)'
-          : 'Realisasi DO terhadap target bulanan');
+          : 'Realisasi terhadap target DO bulanan');
       } else {
-        $('kpiTargetDoWrap').hidden = false;
         text('kpiTargetDo', 'Belum ditetapkan');
         text('kpiDoAch', '—');
         $('doTrack').style.width = '0%';
-        text('kpiDoSub', 'Target DO belum ditetapkan di Log_Sales_Bulanan');
+        text('kpiDoSub', 'Target DO belum ditetapkan pada Input Log Bulanan');
       }
       setDeltaPill('kpiDoDelta', cmp.doDeltaPct, '%', cmp.prevLabel, false);
 
-      // 3. Outstanding SPK (aktif + carry-over)
       text('kpiPending', fmt(t.os));
       text('kpiValidCount', fmt(t.osValid));
       text('kpiApproveCount', fmt(t.osApprove || 0));
@@ -142,13 +169,17 @@
       text('kpiCarryOverNote', t.osCarryOver > 0 ? ' · ' + fmt(t.osCarryOver) + ' bawaan' : '');
       setDeltaPill('kpiOsDelta', cmp.osDeltaPct, '%', cmp.prevLabel, true);
 
-      // 4. MSCP ACC (target configurable)
       text('kpiMscp', pct(p.mscp));
       text('kpiMscpDetail', fmt(p.acc) + ' dari ' + fmt(p.credit) + ' DO kredit');
       const badge = $('kpiMscpBadge');
-      const targetPct = p.targetPct || 60;
-      badge.className = 'badge ' + (p.mscp === null ? 'badge-slate' : p.mscp >= targetPct ? 'badge-green' : p.mscp < targetPct - 20 ? 'badge-red' : 'badge-amber');
-      badge.textContent = p.mscp === null ? 'Belum ada kredit' : p.mscp >= targetPct ? 'Target ' + targetPct + '% tercapai' : 'Target ' + targetPct + '%';
+      const targetPct = p.targetPct;
+      if (!targetPct) {
+        badge.className = 'badge badge-slate';
+        badge.textContent = 'Target belum ditetapkan';
+      } else {
+        badge.className = 'badge ' + (p.mscp === null ? 'badge-slate' : p.mscp >= targetPct ? 'badge-green' : p.mscp < targetPct - 20 ? 'badge-red' : 'badge-amber');
+        badge.textContent = p.mscp === null ? 'Belum ada kredit' : p.mscp >= targetPct ? 'Target ' + targetPct + '% tercapai' : 'Target ' + targetPct + '%';
+      }
       setDeltaPill('kpiMscpDelta', cmp.mscpDeltaPp, ' pp', cmp.prevLabel, false);
 
       // Secondary KPI Strip
@@ -156,8 +187,11 @@
       text('kpiGapDo', t.gapDo !== null ? fmt(t.gapDo) + ' unit' : 'Belum ditetapkan');
       text('kpiCancel', fmt(t.cancel));
       if (t.hariKerja !== null) {
-        const prod = t.productivityPerDay !== null ? ' · ' + t.productivityPerDay.toFixed(1) + ' DO/hari' : '';
-        text('kpiHariKerja', fmt(t.hariKerja) + ' hari' + prod);
+        const hkLabel = t.elapsedWorkDays && t.elapsedWorkDays < t.hariKerja
+          ? fmt(t.elapsedWorkDays) + '/' + fmt(t.hariKerja) + ' hr'
+          : fmt(t.hariKerja) + ' hr';
+        const prod = t.productivityPerDay !== null ? ' · ' + t.productivityPerDay.toFixed(1) + ' DO/hr' : '';
+        text('kpiHariKerja', hkLabel + prod);
       } else {
         text('kpiHariKerja', 'Belum ditetapkan');
       }
@@ -170,11 +204,9 @@
     function renderInsightBanner(data) {
       const summary = $('insightSummary');
       if (!summary) return;
-      if (data.insights && data.insights.length) {
-        summary.textContent = data.insights.slice(0, 3).join(' · ');
-      } else {
-        summary.textContent = 'Seluruh indikator utama berada pada jalur normal.';
-      }
+      summary.textContent = (data.insights && data.insights.length)
+        ? data.insights.slice(0, 3).join(' · ')
+        : 'Seluruh indikator utama berada pada jalur normal.';
     }
 
     function renderCumulativeChart(data) {
@@ -184,12 +216,9 @@
       const strip = $('periodComparisonStrip');
       if (!canvas) return;
 
-      if (state.cumChart) {
-        state.cumChart.destroy();
-        state.cumChart = null;
-      }
-
+      destroyChart('cum');
       const cum = data.cumulative;
+      const th = chartTheme();
       const datasets = [];
       const legendItems = [];
 
@@ -197,13 +226,13 @@
         datasets.push({
           label: 'Target DO (' + fmt(data.totals.targetDo) + ' unit)',
           data: cum.targetDo,
-          borderColor: '#0F172A',
+          borderColor: th.navy,
           borderDash: [6, 5],
           borderWidth: 2,
           pointRadius: 0,
           tension: 0.1
         });
-        legendItems.push({ color: '#0F172A', dashed: true, text: 'Target DO (' + fmt(data.totals.targetDo) + ')' });
+        legendItems.push({ color: th.navy, text: 'Target DO (' + fmt(data.totals.targetDo) + ')' });
       }
 
       if (cum.hasValidDoDates && cum.do) {
@@ -218,7 +247,7 @@
           pointHoverRadius: 4,
           tension: 0.2
         });
-        legendItems.push({ color: '#B91C1C', dashed: false, text: 'Realisasi DO (' + fmt(data.totals.do) + ')' });
+        legendItems.push({ color: '#B91C1C', text: 'Realisasi DO (' + fmt(data.totals.do) + ')' });
       } else if (cum.hasValidSpkDates) {
         datasets.push({
           label: 'SPK Resmi (' + fmt(data.totals.spk) + ' unit)',
@@ -231,7 +260,7 @@
           pointHoverRadius: 4,
           tension: 0.2
         });
-        legendItems.push({ color: '#B91C1C', dashed: false, text: 'SPK Resmi Kumulatif (' + fmt(data.totals.spk) + ')' });
+        legendItems.push({ color: '#B91C1C', text: 'SPK Resmi Kumulatif (' + fmt(data.totals.spk) + ')' });
       }
 
       if (legend) {
@@ -245,8 +274,7 @@
       }
 
       if (typeof global.Chart === 'function' && datasets.length > 0) {
-        const isDark = document.body.classList.contains('dark-mode');
-        state.cumChart = new global.Chart(canvas, {
+        charts.cum = new global.Chart(canvas, {
           type: 'line',
           data: { labels: cum.days, datasets },
           options: {
@@ -256,14 +284,14 @@
             plugins: { legend: { display: false } },
             scales: {
               x: {
-                title: { display: true, text: 'Tanggal (' + prettyMonth(data.filter.month) + ' ' + data.filter.year + ')', color: '#64748B', font: { size: 11 } },
-                ticks: { color: '#64748B', font: { size: 10 }, maxTicksLimit: 12 },
+                title: { display: true, text: 'Tanggal (' + prettyMonth(data.filter.month) + ' ' + data.filter.year + ')', color: th.tick, font: { size: 11 } },
+                ticks: { color: th.tick, font: { size: 10 }, maxTicksLimit: 12 },
                 grid: { display: false }
               },
               y: {
                 beginAtZero: true,
-                ticks: { precision: 0, color: '#64748B', font: { size: 10 } },
-                grid: { color: isDark ? 'rgba(255,255,255,0.06)' : 'rgba(15,23,42,0.06)' }
+                ticks: { precision: 0, color: th.tick, font: { size: 10 } },
+                grid: { color: th.grid }
               }
             }
           }
@@ -273,16 +301,16 @@
       if (note) {
         const notes = [];
         if (cum.doDateNote) notes.push(cum.doDateNote);
-        if (!cum.targetDo) notes.push('Garis Target DO akan muncul setelah target diisi pada Log_Sales_Bulanan.');
+        if (!cum.targetDo) notes.push('Garis Target DO tampil setelah target diisi pada Input Log Bulanan.');
         note.textContent = notes.join(' ');
       }
 
-      // Perbandingan N-2, N-1, N
       if (strip && data.comparison) {
+        const tags = ['N-2', 'N-1', 'N (Aktif)'];
         strip.replaceChildren(...data.comparison.periods.map((p, idx) => {
           const cell = node('div', 'comp-cell' + (idx === 2 ? ' is-current' : ''));
           cell.append(
-            node('div', 'comp-period', p.label + (idx === 2 ? ' (Aktif)' : '')),
+            node('div', 'comp-period', tags[idx] + ' · ' + p.label),
             node('div', 'comp-values', p.hasData
               ? fmt(p.spk) + ' SPK · ' + fmt(p.do) + ' DO' + (p.mscp !== null ? ' · ' + pct(p.mscp) : '')
               : 'Data belum tersedia')
@@ -303,7 +331,7 @@
           title: 'Siap DO (Approve + Ready)',
           count: r.readyToDo,
           tone: 'red',
-          onClick: btn => openTransactionList('Siap DO (VALID + APPROVE + READY)', r.items.filter(i => i.readyToDo).map(i => i.row), null, btn)
+          onClick: btn => openTransactionList('Siap DO (Approve + Ready)', r.items.filter(i => i.readyToDo).map(i => i.row), null, btn)
         },
         {
           title: 'Aging > ' + r.agingThreshold + ' hari',
@@ -337,7 +365,10 @@
       }));
 
       if (note) {
-        note.textContent = r.historicalSnapshotNote || (r.other > 0 ? fmt(r.other) + ' transaksi O/S kategori Dokumen / Follow-up lainnya.' : '');
+        const parts = [];
+        if (r.uniquePriorityCount > 0) parts.push(fmt(r.uniquePriorityCount) + ' transaksi unik masuk daftar prioritas.');
+        if (r.historicalSnapshotNote) parts.push(r.historicalSnapshotNote);
+        note.textContent = parts.join(' ');
       }
       refreshIcons();
     }
@@ -368,12 +399,6 @@
         row.append(head, barRow);
         return row;
       }));
-    }
-
-    function agingBadge(days, threshold) {
-      if (days === null) return node('span', 'aging-pill', '—');
-      const cls = days > threshold ? 'is-critical' : days >= Math.floor(threshold / 2) ? 'is-warning' : '';
-      return node('span', 'aging-pill ' + cls, fmt(days) + ' hari');
     }
 
     function setRadarFilter(filter, expand = false) {
@@ -427,7 +452,7 @@
         const agingTd = node('td', 'num');
         agingTd.append(agingBadge(item.agingDays, r.agingThreshold));
 
-        tr.append(custTd, tableText(salesOf(row)), tableText(typeOf(row)), issueTd, agingTd);
+        tr.append(custTd, tableText(salesOf(row)), tableText(typeOf(row), 'col-nowrap'), issueTd, agingTd);
         frag.append(tr);
       });
       body.replaceChildren(frag);
@@ -443,7 +468,7 @@
     function renderTopSales(data) {
       const body = $('topSalesBody');
       if (!body) return;
-      const top = data.people.slice().sort((a, b) => b.do - a.do || b.spk - a.spk).slice(0, 6);
+      const top = rankSalesList(data.people).slice(0, 5);
       if (!top.length) {
         showEmpty(body, 5, 'Belum ada data sales.');
         return;
@@ -454,10 +479,7 @@
         const tdName = node('td');
         const btn = node('button', 'customer-link', item.nama);
         btn.type = 'button';
-        btn.addEventListener('click', () => {
-          const rows = data.rows.filter(r => nameKey(salesOf(r)) === nameKey(item.nama));
-          openTransactionList('Transaksi ' + item.nama, rows, null, btn);
-        });
+        btn.addEventListener('click', () => openSalesDrawer(item, data, btn));
         tdName.append(btn, node('div', 'cell-secondary', item.team || '—'));
         tr.append(
           tdName,
@@ -470,6 +492,313 @@
       });
       body.replaceChildren(frag);
     }
+
+    /* ======================================================================
+       VIEW 2: SPK & OUTSTANDING (SUMMARY + FILTERS + PAGINATION)
+       ====================================================================== */
+
+    function renderSpkOsTable(data) {
+      const body = $('spkOsTableBody');
+      if (!body) return;
+
+      text('spkSumTotal', fmt(data.rows.length));
+      text('spkSumValid', fmt(data.totals.valid));
+      text('spkSumApprove', fmt(data.totals.approve || 0));
+      text('spkSumPending', fmt(data.totals.pending));
+      text('spkSumDo', fmt(data.totals.do));
+      text('spkSumCancel', fmt(data.totals.cancel) + ' / ' + fmt(data.totals.osCarryOver));
+
+      const q = nameKey($('spkOsSearch') ? $('spkOsSearch').value : '');
+      const fStatus = $('spkFilterStatus') ? $('spkFilterStatus').value : 'ALL';
+      const fOrigin = $('spkFilterOrigin') ? $('spkFilterOrigin').value : 'ALL';
+      const fIssue = $('spkFilterIssue') ? $('spkFilterIssue').value : 'ALL';
+      const fAging = $('spkFilterAging') ? $('spkFilterAging').value : 'ALL';
+      const salesLookup = new Map(data.activeSales.map(s => [nameKey(s.nama), s]));
+
+      const seen = new Set();
+      const combined = [];
+      data.radar.items.forEach(item => {
+        const key = textValue(readValue(item.row, 'idSpk')) || JSON.stringify(item.row);
+        if (seen.has(key)) return;
+        seen.add(key);
+        combined.push(item);
+      });
+      data.rows.forEach(row => {
+        const key = textValue(readValue(row, 'idSpk')) || JSON.stringify(row);
+        if (seen.has(key)) return;
+        seen.add(key);
+        // Transaksi DO / CANCEL tidak menampilkan kendala aktif maupun aging aktif
+        combined.push({ row, isCarryOver: false, agingDays: null, category: 'closed', label: '—', badgeClass: '' });
+      });
+
+      const filtered = combined.filter(item => {
+        const r = item.row;
+        const st = statusOf(r);
+        if (fStatus !== 'ALL' && st !== fStatus) return false;
+        if (fOrigin === 'CURRENT' && item.isCarryOver) return false;
+        if (fOrigin === 'CARRYOVER' && !item.isCarryOver) return false;
+        if (fIssue !== 'ALL' && item.category !== fIssue) return false;
+        if (fAging !== 'ALL') {
+          const minDays = Number(fAging);
+          if (item.agingDays === null || item.agingDays <= minDays) return false;
+        }
+        if (q && ![customerOf(r), salesOf(r), typeOf(r), leasingOf(r), st].map(nameKey).join(' ').includes(q)) return false;
+        return true;
+      });
+
+      const totalPages = Math.max(1, Math.ceil(filtered.length / SPK_PAGE_SIZE));
+      if (!state.spkPage || state.spkPage < 1) state.spkPage = 1;
+      if (state.spkPage > totalPages) state.spkPage = totalPages;
+
+      const startIdx = (state.spkPage - 1) * SPK_PAGE_SIZE;
+      const pageItems = filtered.slice(startIdx, startIdx + SPK_PAGE_SIZE);
+
+      text('spkOsResultCount', fmt(filtered.length) + ' transaksi ditemukan');
+      text('spkPageInfo', filtered.length ? 'Menampilkan ' + fmt(startIdx + 1) + '–' + fmt(startIdx + pageItems.length) + ' dari ' + fmt(filtered.length) + ' (Hal. ' + state.spkPage + '/' + totalPages + ')' : '0 transaksi');
+      if ($('spkPrevPage')) $('spkPrevPage').disabled = state.spkPage <= 1;
+      if ($('spkNextPage')) $('spkNextPage').disabled = state.spkPage >= totalPages;
+
+      if (!pageItems.length) {
+        showEmpty(body, 7, 'Tidak ada transaksi yang cocok dengan filter.');
+        return;
+      }
+
+      const frag = document.createDocumentFragment();
+      pageItems.forEach(item => {
+        const r = item.row;
+        const st = statusOf(r);
+        const isClosed = st === 'DO' || st === 'CANCEL';
+        const tr = node('tr');
+
+        const tdCust = node('td');
+        const btn = node('button', 'customer-link', customerOf(r) || '—');
+        btn.type = 'button';
+        btn.addEventListener('click', () => openTransactionDetail(r, btn));
+        tdCust.append(btn);
+        if (item.isCarryOver) tdCust.append(node('div', 'cell-secondary', 'Carry-over ' + prettyMonth(rowMonth(r)) + ' ' + rowYear(r)));
+
+        const tdSales = node('td');
+        tdSales.append(node('div', 'cell-primary', salesOf(r) || '—'), node('div', 'cell-secondary', rowTeam(r, salesLookup) || '—'));
+
+        const tdUnit = node('td', 'col-nowrap');
+        tdUnit.append(node('div', '', typeOf(r)), node('div', 'cell-secondary', leasingOf(r) || '—'));
+
+        const tdDate = node('td', 'col-nowrap');
+        const tglDo = textValue(readValue(r, 'tglDo', 'TGL_DO'));
+        tdDate.append(node('div', '', textValue(readValue(r, 'tgl')) || '—'));
+        if (tglDo) tdDate.append(node('div', 'cell-secondary', 'DO: ' + tglDo));
+
+        const tdSt = node('td');
+        tdSt.append(statusBadge(st));
+
+        const tdIssue = node('td');
+        if (isClosed) {
+          tdIssue.textContent = '—';
+        } else {
+          tdIssue.append(node('span', 'badge ' + item.badgeClass, item.label));
+        }
+
+        const tdAging = node('td', 'num');
+        if (isClosed) tdAging.textContent = '—';
+        else tdAging.append(agingBadge(item.agingDays, data.radar.agingThreshold));
+
+        tr.append(tdCust, tdSales, tdUnit, tdDate, tdSt, tdIssue, tdAging);
+        frag.append(tr);
+      });
+      body.replaceChildren(frag);
+    }
+
+    /* ======================================================================
+       VIEW 3: PERFORMA SALES & TIM
+       ====================================================================== */
+
+    function rankSalesList(list) {
+      return list.slice().sort((a, b) => {
+        const aHas = a.targetDoDisplay !== null;
+        const bHas = b.targetDoDisplay !== null;
+        if (aHas !== bHas) return aHas ? -1 : 1;
+        if (aHas && bHas && b.ach !== a.ach) return (b.ach || 0) - (a.ach || 0);
+        if (b.do !== a.do) return b.do - a.do;
+        if (b.spk !== a.spk) return b.spk - a.spk;
+        return a.nama.localeCompare(b.nama, 'id');
+      });
+    }
+
+    function riskStatusBadge(item) {
+      if (item.targetDoDisplay === null) return node('span', 'badge badge-slate', 'Target belum ditetapkan');
+      if (item.do === 0) return node('span', 'badge badge-red', 'Belum ada DO');
+      if (item.ach < 50) return node('span', 'badge badge-amber', 'Di bawah 50% target');
+      if (item.ach >= 100) return node('span', 'badge badge-green', 'Target tercapai');
+      return node('span', 'badge badge-blue', 'On track');
+    }
+
+    function openSalesDrawer(salesItem, data, trigger) {
+      const rows = data.rows.filter(r => nameKey(salesOf(r)) === nameKey(salesItem.nama));
+      const subtitle = [
+        salesItem.team || 'Tanpa Tim',
+        salesItem.area || '—',
+        fmt(salesItem.spk) + ' SPK Resmi · ' + fmt(salesItem.do) + ' DO'
+      ].join(' · ');
+      openTransactionList('Detail Sales: ' + salesItem.nama, rows, subtitle, trigger);
+    }
+
+    function renderPeople(data) {
+      text('salesKpiActive', fmt(data.activeSales.length));
+      text('salesKpiTargetDo', data.totals.targetDo !== null ? fmt(data.totals.targetDo) : 'Belum ditetapkan');
+      text('salesKpiRealDo', fmt(data.totals.do));
+      text('salesKpiAch', data.totals.doAch !== null ? pct(data.totals.doAch) : '—');
+
+      // Team Comparison Chart
+      destroyChart('team');
+      const teamCanvas = $('teamCompareChart');
+      if (teamCanvas && data.teams.length && typeof global.Chart === 'function' && state.tab === 'sales') {
+        const th = chartTheme();
+        charts.team = new global.Chart(teamCanvas, {
+          type: 'bar',
+          data: {
+            labels: data.teams.map(t => t.team),
+            datasets: [
+              { label: 'Target DO', data: data.teams.map(t => t.targetDoDisplay || 0), backgroundColor: '#94A3B8', maxBarThickness: 18 },
+              { label: 'Realisasi DO', data: data.teams.map(t => t.do), backgroundColor: '#B91C1C', maxBarThickness: 18 }
+            ]
+          },
+          options: {
+            indexAxis: 'y',
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: { legend: { labels: { color: th.text } } },
+            scales: {
+              x: { beginAtZero: true, ticks: { precision: 0, color: th.tick }, grid: { color: th.grid } },
+              y: { ticks: { color: th.text }, grid: { display: false } }
+            }
+          }
+        });
+      }
+
+      const ranked = rankSalesList(data.people);
+
+      // Top Performer & Perlu Perhatian highlights
+      const topBox = $('salesTopHighlight');
+      const riskBox = $('salesRiskHighlight');
+      if (topBox) {
+        const top3 = ranked.filter(s => s.do > 0).slice(0, 3);
+        if (!top3.length) {
+          topBox.replaceChildren(node('div', 'empty-chart', 'Belum ada realisasi DO pada periode ini.'));
+        } else {
+          topBox.replaceChildren(...top3.map((s, idx) => {
+            const el = node('div', 'highlight-item');
+            const left = node('div');
+            left.append(node('span', 'rank-badge is-top', '#' + (idx + 1)), node('strong', '', s.nama));
+            el.append(left, node('span', 'badge badge-green', fmt(s.do) + ' DO' + (s.ach !== null ? ' · ' + pct(s.ach) : '')));
+            return el;
+          }));
+        }
+      }
+      if (riskBox) {
+        const riskList = ranked.filter(s => s.inMaster && (s.do === 0 || (s.ach !== null && s.ach < 50))).slice(0, 3);
+        if (!riskList.length) {
+          riskBox.replaceChildren(node('div', 'empty-chart', 'Tidak ada sales berisiko tinggi pada periode ini.'));
+        } else {
+          riskBox.replaceChildren(...riskList.map(s => {
+            const el = node('div', 'highlight-item');
+            el.append(node('strong', '', s.nama), riskStatusBadge(s));
+            return el;
+          }));
+        }
+      }
+
+      // Full Ranking Table
+      const head = $('peopleTableHead');
+      const body = $('peopleTableBody');
+      const foot = $('peopleTableFoot');
+      if (!head || !body) return;
+
+      head.querySelectorAll('[data-sort]').forEach(th => {
+        const active = th.dataset.sort === state.sort.key;
+        th.setAttribute('aria-sort', active ? (state.sort.direction === 1 ? 'ascending' : 'descending') : 'none');
+        th.querySelector('.sort-indicator').textContent = active ? (state.sort.direction === 1 ? '↑' : '↓') : '↕';
+      });
+
+      const listToRender = state.sort.key === 'ach' && state.sort.direction === -1
+        ? ranked
+        : sortPeople(data.people, state.sort);
+
+      if (!listToRender.length) {
+        showEmpty(body, 12, 'Tidak ada sales pada filter aktif.');
+        if (foot) foot.replaceChildren();
+        return;
+      }
+
+      const frag = document.createDocumentFragment();
+      listToRender.forEach((item, idx) => {
+        const tr = node('tr');
+        const tdRank = node('td');
+        tdRank.append(node('span', 'rank-badge' + (idx < 3 && item.do > 0 ? ' is-top' : ''), '#' + (idx + 1)));
+
+        const tdName = node('td');
+        const btn = node('button', 'customer-link', item.nama);
+        btn.type = 'button';
+        btn.addEventListener('click', () => openSalesDrawer(item, data, btn));
+        tdName.append(btn);
+        if (!item.inMaster) tdName.append(node('div', 'cell-secondary', 'Di luar snapshot sales aktif'));
+
+        const achTd = node('td', 'num');
+        if (item.ach !== null) {
+          const inline = node('div', 'ach-inline');
+          const track = node('div', 'ach-track');
+          const fill = node('span', item.risk ? 'is-risk' : '');
+          fill.style.width = clampPercent(item.ach) + '%';
+          track.append(fill);
+          inline.append(track, node('span', 'ach-value' + (item.risk ? ' is-risk' : ''), pct(item.ach)));
+          achTd.append(inline);
+        } else {
+          achTd.textContent = '—';
+        }
+
+        const gapDo = item.targetDoDisplay !== null ? Math.max(0, item.targetDoDisplay - item.do) : null;
+        const tdRisk = node('td');
+        tdRisk.append(riskStatusBadge(item));
+
+        tr.append(
+          tdRank,
+          tdName,
+          tableText(item.team),
+          tableText(item.area),
+          tableText(fmt(item.spk), 'num'),
+          tableText(item.targetSpk > 0 ? fmt(item.targetSpk) : '—', 'num'),
+          tableText(fmt(item.do), 'num'),
+          tableText(item.targetDoDisplay !== null ? fmt(item.targetDoDisplay) : 'Belum ditetapkan', 'num'),
+          tableText(item.komitmenDo > 0 ? fmt(item.komitmenDo) : '—', 'num'),
+          achTd,
+          tableText(gapDo !== null ? fmt(gapDo) : '—', 'num'),
+          tdRisk
+        );
+        frag.append(tr);
+      });
+      body.replaceChildren(frag);
+
+      if (foot) {
+        const totalRow = node('tr');
+        const lbl = node('td', '', 'Total');
+        lbl.colSpan = 4;
+        totalRow.append(
+          lbl,
+          tableText(fmt(data.totals.spk), 'num'),
+          tableText(data.totals.targetSpk !== null ? fmt(data.totals.targetSpk) : '—', 'num'),
+          tableText(fmt(data.totals.do), 'num'),
+          tableText(data.totals.targetDo !== null ? fmt(data.totals.targetDo) : 'Belum ditetapkan', 'num'),
+          tableText('—', 'num'),
+          tableText(data.totals.doAch !== null ? pct(data.totals.doAch) : '—', 'num'),
+          tableText(data.totals.gapDo !== null ? fmt(data.totals.gapDo) : '—', 'num'),
+          tableText('')
+        );
+        foot.replaceChildren(totalRow);
+      }
+    }
+
+    /* ======================================================================
+       VIEW 4: ANALISIS PRODUK & STOK
+       ====================================================================== */
 
     function renderBarList(target, items, activity = false) {
       if (!target) return;
@@ -508,54 +837,222 @@
       });
     }
 
+    function renderProduct(data) {
+      renderBarList($('miniProductBars'), data.product.slice(0, 6));
+
+      // Gabungkan seluruh tipe standar agar tipe tanpa transaksi juga terlihat
+      const allTypes = (state.dropdowns && state.dropdowns.tipe && state.dropdowns.tipe.length)
+        ? state.dropdowns.tipe.slice()
+        : STANDARD_CAR_TYPES.slice();
+      const prodMap = new Map(data.product.map(p => [upper(p.label), p]));
+      data.product.forEach(p => {
+        if (!allTypes.some(t => upper(t) === upper(p.label))) allTypes.push(p.label);
+      });
+      const fullProductList = allTypes.map(t => prodMap.get(upper(t)) || { label: upper(t), spk: 0, do: 0 });
+
+      const box = $('productChartBox');
+      const fallback = $('productFallback');
+      destroyChart('product');
+      renderBarList(fallback, fullProductList);
+      if (fallback) fallback.hidden = false;
+      if (box) box.hidden = true;
+
+      if (fullProductList.length && box && typeof global.Chart === 'function' && state.tab === 'product') {
+        const th = chartTheme();
+        box.hidden = false;
+        box.style.height = Math.max(240, 32 * fullProductList.length + 24) + 'px';
+        charts.product = new global.Chart($('productChart'), {
+          type: 'bar',
+          data: {
+            labels: fullProductList.map(i => i.label),
+            datasets: [
+              { label: 'SPK Resmi', data: fullProductList.map(i => i.spk), backgroundColor: '#64748B', maxBarThickness: 12 },
+              { label: 'DO', data: fullProductList.map(i => i.do), backgroundColor: '#B91C1C', maxBarThickness: 12 }
+            ]
+          },
+          options: {
+            indexAxis: 'y',
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: { legend: { display: false } },
+            scales: {
+              x: { beginAtZero: true, ticks: { precision: 0, color: th.tick }, grid: { color: th.grid } },
+              y: { ticks: { color: th.text }, grid: { display: false } }
+            }
+          }
+        });
+        if (fallback) fallback.hidden = true;
+      }
+
+      text('productNote', fmt(data.product.length) + ' tipe memiliki transaksi aktif · ' + fmt(data.totals.spk) + ' SPK Resmi / ' + fmt(data.totals.do) + ' DO.');
+
+      // Stock KPIs & 13-column Table (jangan menganggap data belum diinput sebagai 0!)
+      const units = (state.dashboardLogs && Array.isArray(state.dashboardLogs.unit)) ? state.dashboardLogs.unit : [];
+      const hasStockData = units.length > 0;
+      const sumCol = key => units.reduce((acc, u) => acc + Number(u[key] || 0), 0);
+
+      text('prodKpiStockAwal', hasStockData ? fmt(sumCol('STOCK_AWAL')) : 'Belum diinput');
+      text('prodKpiNikLama', hasStockData ? fmt(sumCol('STOCK_NIK_LAMA')) : 'Belum diinput');
+      text('prodKpiAlokasi', hasStockData ? fmt(sumCol('ALOKASI')) : 'Belum diinput');
+      text('prodKpiPlanSpk', hasStockData ? fmt(sumCol('PLAN_SPK')) : 'Belum diinput');
+
+      const unitBody = $('productUnitBody');
+      if (unitBody) {
+        if (!hasStockData) {
+          showEmpty(unitBody, 13, 'Data stok & aktivitas unit belum diinput untuk periode ini. Lengkapi melalui menu Input Log Bulanan.');
+        } else {
+          const osByType = new Map();
+          data.radar.items.forEach(item => {
+            const t = typeOf(item.row);
+            osByType.set(t, (osByType.get(t) || 0) + 1);
+          });
+          unitBody.replaceChildren(...units.map(u => {
+            const tipe = upper(u.TIPE_MOBIL);
+            const supply = Number(u.STOCK_AWAL || 0) + Number(u.ALOKASI || 0);
+            const demand = Math.max(Number(u.PLAN_SPK || 0), osByType.get(tipe) || 0);
+            const indTd = node('td');
+            if (supply === 0 && demand === 0) indTd.append(node('span', 'badge badge-slate', 'Belum ada aktivitas'));
+            else if (supply < demand) indTd.append(node('span', 'badge badge-red', 'Potensi kurang (' + fmt(demand - supply) + ')'));
+            else indTd.append(node('span', 'badge badge-green', 'Stok memadai'));
+
+            const tr = node('tr');
+            tr.append(
+              tableText(tipe, 'col-nowrap'),
+              tableText(fmt(u.STOCK_AWAL), 'num'),
+              tableText(fmt(u.STOCK_NIK_LAMA), 'num'),
+              tableText(fmt(u.RRN), 'num'),
+              tableText(fmt(u.ALOKASI), 'num'),
+              tableText(fmt(u.OT), 'num'),
+              tableText(fmt(u.OL), 'num'),
+              tableText(fmt(u.PLAN_SPK), 'num'),
+              tableText(fmt(u.MB), 'num'),
+              tableText(fmt(u.FAKPOL), 'num'),
+              tableText(fmt(u.TOTAL_PROSPEK), 'num'),
+              tableText(fmt(u.HOT_PROSPEK), 'num'),
+              indTd
+            );
+            return tr;
+          }));
+        }
+      }
+    }
+
+    /* ======================================================================
+       VIEW 5: LEASING & MSCP ACC
+       ====================================================================== */
+
     function renderPricing(data) {
       const p = data.pricing;
       const bar = $('pricingBar');
       const list = $('pricingRows');
-      if (!bar || !list) return;
-
       const breakdown = [
         { label: 'ACC', count: p.acc, color: '#B91C1C' },
         { label: 'Non-ACC (kredit)', count: p.nonacc, color: '#64748B' },
         { label: 'Cash', count: p.cash, color: '#CBD5E1' }
       ];
 
-      bar.replaceChildren();
-      list.replaceChildren();
-      breakdown.forEach(item => {
-        if (p.known && item.count) {
-          const seg = node('span');
-          seg.style.width = (item.count / p.known) * 100 + '%';
-          seg.style.background = item.color;
-          seg.style.color = item.label === 'Cash' ? '#0F172A' : '#FFFFFF';
-          if (item.count / p.known >= 0.1) seg.textContent = fmt(item.count);
-          bar.append(seg);
+      if (bar && list) {
+        bar.replaceChildren();
+        list.replaceChildren();
+        breakdown.forEach(item => {
+          if (p.known && item.count) {
+            const seg = node('span');
+            seg.style.width = (item.count / p.known) * 100 + '%';
+            seg.style.background = item.color;
+            seg.style.color = item.label === 'Cash' ? '#0F172A' : '#FFFFFF';
+            if (item.count / p.known >= 0.1) seg.textContent = fmt(item.count);
+            bar.append(seg);
+          }
+          const row = node('div', 'pricing-row');
+          const lbl = node('span', 'legend-item');
+          const dot = node('span', 'legend-dot');
+          dot.style.background = item.color;
+          lbl.append(dot, document.createTextNode(item.label));
+          row.append(lbl, node('span', 'num', fmt(item.count) + ' DO (' + pct(ratio(item.count, p.known)) + ')'));
+          list.append(row);
+        });
+        text('pricingNote', 'MSCP ACC = ' + fmt(p.acc) + ' / ' + fmt(p.credit) + ' DO kredit = ' + pct(p.mscp) + ' (CASH dikecualikan).');
+      }
+
+      // Dedicated Leasing View KPIs & Charts
+      text('leasKpiTotalDo', fmt(data.totals.do));
+      text('leasKpiCredit', fmt(p.credit));
+      text('leasKpiCash', fmt(p.cash));
+      text('leasKpiMscp', pct(p.mscp));
+      text('leasKpiTarget', p.targetPct ? 'Target ' + p.targetPct + '%' : 'Target belum ditetapkan');
+
+      destroyChart('leasingDonut');
+      destroyChart('leasingBar');
+      if (state.tab === 'leasing' && typeof global.Chart === 'function') {
+        const th = chartTheme();
+        const donutCanvas = $('leasingDonutChart');
+        if (donutCanvas && (p.credit > 0 || p.cash > 0)) {
+          charts.leasingDonut = new global.Chart(donutCanvas, {
+            type: 'doughnut',
+            data: {
+              labels: ['ACC (Kredit)', 'Non-ACC (Kredit)', 'Cash'],
+              datasets: [{ data: [p.acc, p.nonacc, p.cash], backgroundColor: ['#B91C1C', '#64748B', '#CBD5E1'], borderWidth: 0 }]
+            },
+            options: {
+              responsive: true,
+              maintainAspectRatio: false,
+              cutout: '62%',
+              plugins: { legend: { position: 'bottom', labels: { color: th.text } } }
+            }
+          });
         }
-        const row = node('div', 'pricing-row');
-        const lbl = node('span', 'legend-item');
-        const dot = node('span', 'legend-dot');
-        dot.style.background = item.color;
-        lbl.append(dot, document.createTextNode(item.label));
-        row.append(lbl, node('span', 'num', fmt(item.count) + ' DO (' + pct(ratio(item.count, p.known)) + ')'));
-        list.append(row);
-      });
 
-      text('pricingNote', 'MSCP ACC = ' + fmt(p.acc) + ' / ' + fmt(p.credit) + ' DO kredit = ' + pct(p.mscp) + ' (CASH tidak termasuk denominator).');
+        const barCanvas = $('leasingBarChart');
+        if (barCanvas && p.breakdown.length) {
+          charts.leasingBar = new global.Chart(barCanvas, {
+            type: 'bar',
+            data: {
+              labels: p.breakdown.map(b => b.label),
+              datasets: [{
+                label: 'Jumlah DO',
+                data: p.breakdown.map(b => b.count),
+                backgroundColor: p.breakdown.map(b => b.cls === 'acc' ? '#B91C1C' : b.cls === 'cash' ? '#94A3B8' : '#334155'),
+                maxBarThickness: 18
+              }]
+            },
+            options: {
+              indexAxis: 'y',
+              responsive: true,
+              maintainAspectRatio: false,
+              plugins: { legend: { display: false } },
+              scales: {
+                x: { beginAtZero: true, ticks: { precision: 0, color: th.tick }, grid: { color: th.grid } },
+                y: { ticks: { color: th.text }, grid: { display: false } }
+              }
+            }
+          });
+        }
+      }
 
-      // Render detailed leasing view table
       const detailBody = $('leasingDetailBody');
       if (detailBody) {
         if (!p.breakdown.length) {
-          showEmpty(detailBody, 4, 'Belum ada realisasi DO pada periode aktif.');
+          showEmpty(detailBody, 5, 'Belum ada realisasi DO pada periode aktif.');
         } else {
           detailBody.replaceChildren(...p.breakdown.map(b => {
             const tr = node('tr');
-            const catLabel = b.cls === 'acc' ? 'ACC (Kredit)' : b.cls === 'nonacc' ? 'Non-ACC (Kredit)' : b.cls === 'cash' ? 'Cash' : 'Belum terisi';
+            const catLabel = b.cls === 'acc' ? 'ACC (Kredit)' : b.cls === 'nonacc' ? 'Non-ACC (Kredit)' : b.cls === 'cash' ? 'Cash' : 'Perlu Pengecekan';
+            const tdName = node('td');
+            const btn = node('button', 'customer-link', b.label);
+            btn.type = 'button';
+            btn.addEventListener('click', () => {
+              const rows = data.pricingRows.filter(r => (upper(leasingOf(r)) || 'TIDAK TERISI') === b.label);
+              openTransactionList('Transaksi DO — ' + b.label, rows, null, btn);
+            });
+            tdName.append(btn);
+
+            const pctCredit = (b.cls === 'acc' || b.cls === 'nonacc') ? pct(ratio(b.count, p.credit)) : '—';
             tr.append(
-              tableText(b.label),
+              tdName,
               tableText(catLabel),
               tableText(fmt(b.count), 'num'),
-              tableText(pct(ratio(b.count, data.totals.do)), 'num')
+              tableText(pct(ratio(b.count, data.totals.do)), 'num'),
+              tableText(pctCredit, 'num')
             );
             return tr;
           }));
@@ -573,235 +1070,95 @@
       text(
         'activityNote',
         data.unverifiedSourceRows.length
-          ? fmt(data.unverifiedSourceRows.length) + ' SPK memiliki Sumber Prospek di luar daftar Master_Data (tidak diubah otomatis).'
-          : 'Seluruh Sumber Prospek sesuai daftar resmi Master_Data.'
+          ? fmt(data.unverifiedSourceRows.length) + ' SPK memiliki Sumber Prospek di luar daftar resmi (tidak diubah otomatis).'
+          : 'Seluruh Sumber Prospek sesuai daftar standar.'
       );
     }
 
-    function renderPeople(data) {
-      const head = $('peopleTableHead');
-      const body = $('peopleTableBody');
-      const foot = $('peopleTableFoot');
-      if (!head || !body) return;
+    /* ======================================================================
+       VIEW 6: ANALISIS PASAR & KOMPETITOR (ANTI DOUBLE-COUNTING TOTAL_ALL)
+       ====================================================================== */
 
-      head.querySelectorAll('[data-sort]').forEach(th => {
-        const active = th.dataset.sort === state.sort.key;
-        th.setAttribute('aria-sort', active ? (state.sort.direction === 1 ? 'ascending' : 'descending') : 'none');
-        th.querySelector('.sort-indicator').textContent = active ? (state.sort.direction === 1 ? '↑' : '↓') : '↕';
-      });
-
-      if (!data.people.length) {
-        showEmpty(body, 7, 'Tidak ada sales pada filter aktif.');
-        if (foot) foot.replaceChildren();
-        return;
-      }
-
-      const frag = document.createDocumentFragment();
-      sortPeople(data.people, state.sort).forEach(item => {
-        const tr = node('tr');
-        const tdName = node('td');
-        const btn = node('button', 'customer-link', item.nama);
-        btn.type = 'button';
-        btn.addEventListener('click', () => {
-          const rows = data.rows.filter(r => nameKey(salesOf(r)) === nameKey(item.nama));
-          openTransactionList('Transaksi ' + item.nama, rows, null, btn);
-        });
-        if (item.risk) btn.append(node('span', 'risk-dot'));
-        tdName.append(btn);
-        if (!item.inMaster) tdName.append(node('div', 'cell-secondary', 'Di luar snapshot sales aktif'));
-
-        const achTd = node('td', 'num');
-        if (item.ach !== null) {
-          const inline = node('div', 'ach-inline');
-          const track = node('div', 'ach-track');
-          const fill = node('span', item.risk ? 'is-risk' : '');
-          fill.style.width = clampPercent(item.ach) + '%';
-          track.append(fill);
-          inline.append(track, node('span', 'ach-value' + (item.risk ? ' is-risk' : ''), pct(item.ach)));
-          achTd.append(inline);
-        } else {
-          achTd.textContent = '—';
-        }
-
-        tr.append(
-          tdName,
-          tableText(item.team),
-          tableText(item.area),
-          tableText(fmt(item.spk), 'num'),
-          tableText(fmt(item.do), 'num'),
-          tableText(item.targetDoDisplay !== null ? fmt(item.targetDoDisplay) : 'Belum ditetapkan', 'num'),
-          achTd
-        );
-        frag.append(tr);
-      });
-      body.replaceChildren(frag);
-
-      if (foot) {
-        const totalRow = node('tr');
-        const lbl = node('td', '', 'Total');
-        lbl.colSpan = 3;
-        totalRow.append(
-          lbl,
-          tableText(fmt(data.totals.spk), 'num'),
-          tableText(fmt(data.totals.do), 'num'),
-          tableText(data.totals.targetDo !== null ? fmt(data.totals.targetDo) : 'Belum ditetapkan', 'num'),
-          tableText(data.totals.doAch !== null ? pct(data.totals.doAch) : '—', 'num')
-        );
-        foot.replaceChildren(totalRow);
-      }
-    }
-
-    function renderProduct(data) {
-      renderBarList($('miniProductBars'), data.product.slice(0, 6));
-
-      const items = data.product;
-      const box = $('productChartBox');
-      const fallback = $('productFallback');
-      if (state.chart) {
-        state.chart.destroy();
-        state.chart = null;
-      }
-      renderBarList(fallback, items);
-      if (fallback) fallback.hidden = false;
-      if (box) box.hidden = true;
-
-      if (items.length && box && typeof global.Chart === 'function' && state.tab === 'product') {
-        box.hidden = false;
-        box.style.height = Math.max(180, 32 * items.length + 24) + 'px';
-        state.chart = new global.Chart($('productChart'), {
-          type: 'bar',
-          data: {
-            labels: items.map(i => i.label),
-            datasets: [
-              { label: 'SPK Resmi', data: items.map(i => i.spk), backgroundColor: '#64748B', maxBarThickness: 12 },
-              { label: 'DO', data: items.map(i => i.do), backgroundColor: '#B91C1C', maxBarThickness: 12 }
-            ]
-          },
-          options: {
-            indexAxis: 'y',
-            responsive: true,
-            maintainAspectRatio: false,
-            plugins: { legend: { display: false } },
-            scales: { x: { beginAtZero: true, ticks: { precision: 0 } } }
-          }
-        });
-        if (fallback) fallback.hidden = true;
-      }
-
-      text('productNote', items.length ? fmt(items.length) + ' tipe tercatat · ' + fmt(data.totals.spk) + ' SPK Resmi / ' + fmt(data.totals.do) + ' DO.' : 'Belum ada transaksi pada filter ini.');
-
-      // Log_Unit_Bulanan table
-      const unitBody = $('productUnitBody');
-      const units = (state.dashboardLogs && Array.isArray(state.dashboardLogs.unit)) ? state.dashboardLogs.unit : [];
-      if (unitBody) {
-        if (!units.length) {
-          showEmpty(unitBody, 8, 'Belum ada data Log_Unit_Bulanan untuk periode ini. Isi melalui menu Input Log Bulanan.');
-        } else {
-          unitBody.replaceChildren(...units.map(u => {
-            const tr = node('tr');
-            tr.append(
-              tableText(u.TIPE_MOBIL),
-              tableText(fmt(u.STOCK_AWAL), 'num'),
-              tableText(fmt(u.STOCK_NIK_LAMA), 'num'),
-              tableText(fmt(u.RRN), 'num'),
-              tableText(fmt(u.ALOKASI), 'num'),
-              tableText(fmt(u.PLAN_SPK), 'num'),
-              tableText(fmt(u.FAKPOL), 'num'),
-              tableText(fmt(u.HOT_PROSPEK), 'num')
-            );
-            return tr;
-          }));
-        }
-      }
-    }
-
-    function renderSpkOsTable(data) {
-      const body = $('spkOsTableBody');
-      if (!body) return;
-      const q = nameKey($('spkOsSearch') ? $('spkOsSearch').value : '');
-      const salesLookup = new Map(data.activeSales.map(s => [nameKey(s.nama), s]));
-
-      // Gabungkan transaksi periode terpilih + carry-over outstanding tanpa duplikasi
-      const seen = new Set();
-      const combined = [];
-      data.radar.items.forEach(item => {
-        const key = textValue(readValue(item.row, 'idSpk')) || JSON.stringify(item.row);
-        if (seen.has(key)) return;
-        seen.add(key);
-        combined.push(item);
-      });
-      data.rows.forEach(row => {
-        const key = textValue(readValue(row, 'idSpk')) || JSON.stringify(row);
-        if (seen.has(key)) return;
-        seen.add(key);
-        combined.push({ row, isCarryOver: false, agingDays: null, label: statusOf(row) === 'DO' ? 'Selesai DO' : 'Batal', badgeClass: statusOf(row) === 'DO' ? 'badge-green' : 'badge-slate' });
-      });
-
-      const filtered = combined.filter(item => {
-        if (!q) return true;
-        const r = item.row;
-        return [customerOf(r), salesOf(r), typeOf(r), leasingOf(r), statusOf(r)].map(nameKey).join(' ').includes(q);
-      });
-
-      if (!filtered.length) {
-        showEmpty(body, 7, 'Tidak ada transaksi yang cocok.');
-        return;
-      }
-
-      const frag = document.createDocumentFragment();
-      filtered.forEach(item => {
-        const r = item.row;
-        const tr = node('tr');
-        const tdCust = node('td');
-        const btn = node('button', 'customer-link', customerOf(r) || '—');
-        btn.type = 'button';
-        btn.addEventListener('click', () => openTransactionDetail(r, btn));
-        tdCust.append(btn);
-
-        const tdSales = node('td');
-        tdSales.append(node('div', 'cell-primary', salesOf(r) || '—'), node('div', 'cell-secondary', rowTeam(r, salesLookup) || '—'));
-
-        const tdUnit = node('td');
-        tdUnit.append(node('div', '', typeOf(r)), node('div', 'cell-secondary', leasingOf(r) || '—'));
-
-        const tdPeriod = node('td');
-        tdPeriod.textContent = prettyMonth(rowMonth(r)) + ' ' + rowYear(r);
-        if (item.isCarryOver) tdPeriod.append(node('div', 'cell-secondary', 'Carry-over'));
-
-        const tdSt = node('td');
-        tdSt.append(statusBadge(statusOf(r)));
-
-        const tdIssue = node('td');
-        tdIssue.append(node('span', 'badge ' + item.badgeClass, item.label));
-
-        const tdAging = node('td', 'num');
-        tdAging.append(agingBadge(item.agingDays, data.radar.agingThreshold));
-
-        tr.append(tdCust, tdSales, tdUnit, tdPeriod, tdSt, tdIssue, tdAging);
-        frag.append(tr);
-      });
-      body.replaceChildren(frag);
-    }
-
-    function renderMarketView() {
-      const mBody = $('marketTableBody');
-      const cBody = $('competitorTableBody');
+    function renderMarketView(data) {
+      const ms = data.marketSummary || { hasData: false, detailRows: [], daihatsuRows: [] };
       const logs = state.dashboardLogs || {};
-      const market = Array.isArray(logs.market) ? logs.market : [];
       const comp = Array.isArray(logs.kompetitor) ? logs.kompetitor : [];
 
+      text('mktKpiTotal', ms.totalMarket !== null ? fmt(ms.totalMarket) : 'Belum diinput');
+      text('mktKpiDaihatsu', ms.marketDaihatsu !== null ? fmt(ms.marketDaihatsu) : 'Belum diinput');
+      text('mktKpiShare', ms.marketShare !== null ? pct(ms.marketShare) : '—');
+      text('mktKpiRank', ms.rank !== null ? '#' + ms.rank : '—');
+
+      destroyChart('marketShare');
+      destroyChart('competitor');
+
+      if (state.tab === 'market' && typeof global.Chart === 'function') {
+        const th = chartTheme();
+        const msCanvas = $('marketShareChart');
+        if (msCanvas && ms.daihatsuRows.length) {
+          charts.marketShare = new global.Chart(msCanvas, {
+            type: 'bar',
+            data: {
+              labels: ms.daihatsuRows.map(r => r.TIPE_MOBIL),
+              datasets: [{
+                label: 'Market Share (%)',
+                data: ms.daihatsuRows.map(r => {
+                  const s = ratio(Number(r.MARKET_DAIHATSU || 0), Number(r.TOTAL_MARKET || 0));
+                  return s !== null ? Math.round(s * 10) / 10 : 0;
+                }),
+                backgroundColor: '#B91C1C',
+                maxBarThickness: 18
+              }]
+            },
+            options: {
+              indexAxis: 'y',
+              responsive: true,
+              maintainAspectRatio: false,
+              plugins: { legend: { display: false } },
+              scales: {
+                x: { beginAtZero: true, max: 100, ticks: { color: th.tick }, grid: { color: th.grid } },
+                y: { ticks: { color: th.text }, grid: { display: false } }
+              }
+            }
+          });
+        }
+
+        const compCanvas = $('competitorChart');
+        if (compCanvas && comp.length) {
+          const sortedComp = comp.slice().sort((a, b) => Number(b.TOTAL_DO || 0) - Number(a.TOTAL_DO || 0)).slice(0, 8);
+          charts.competitor = new global.Chart(compCanvas, {
+            type: 'bar',
+            data: {
+              labels: sortedComp.map(c => c.BRAND + ' · ' + c.CABANG),
+              datasets: [{ label: 'Total DO', data: sortedComp.map(c => Number(c.TOTAL_DO || 0)), backgroundColor: '#334155', maxBarThickness: 18 }]
+            },
+            options: {
+              indexAxis: 'y',
+              responsive: true,
+              maintainAspectRatio: false,
+              plugins: { legend: { display: false } },
+              scales: {
+                x: { beginAtZero: true, ticks: { precision: 0, color: th.tick }, grid: { color: th.grid } },
+                y: { ticks: { color: th.text }, grid: { display: false } }
+              }
+            }
+          });
+        }
+      }
+
+      const mBody = $('marketTableBody');
       if (mBody) {
-        if (!market.length) {
-          showEmpty(mBody, 5, 'Belum ada data Log_Market untuk periode ini. Isi melalui menu Input Log Bulanan.');
+        if (!ms.detailRows.length) {
+          showEmpty(mBody, 5, 'Belum ada data Market Polreg untuk periode ini. Lengkapi melalui Input Log Bulanan.');
         } else {
-          mBody.replaceChildren(...market.map(m => {
+          mBody.replaceChildren(...ms.detailRows.map(m => {
             const share = ratio(Number(m.MARKET_DAIHATSU || 0), Number(m.TOTAL_MARKET || 0));
             const tr = node('tr');
             tr.append(
-              tableText(m.TIPE_MOBIL),
+              tableText(m.TIPE_MOBIL, 'col-nowrap'),
               tableText(m.TOTAL_MARKET !== '' ? fmt(m.TOTAL_MARKET) : '—', 'num'),
               tableText(m.MARKET_DAIHATSU !== '' ? fmt(m.MARKET_DAIHATSU) : '—', 'num'),
-              tableText(m.TIPE_MOBIL === 'NON-DAIHATSU' ? '—' : pct(share), 'num'),
+              tableText(upper(m.TIPE_MOBIL) === 'NON-DAIHATSU' ? '—' : pct(share), 'num'),
               tableText(m.RANK !== '' ? '#' + m.RANK : '—', 'num')
             );
             return tr;
@@ -809,9 +1166,10 @@
         }
       }
 
+      const cBody = $('competitorTableBody');
       if (cBody) {
         if (!comp.length) {
-          showEmpty(cBody, 3, 'Belum ada data Log_Kompetitor untuk periode ini.');
+          showEmpty(cBody, 3, 'Belum ada data DO Kompetitor untuk periode ini.');
         } else {
           const sorted = comp.slice().sort((a, b) => Number(b.TOTAL_DO || 0) - Number(a.TOTAL_DO || 0));
           cBody.replaceChildren(...sorted.map(c => {
@@ -824,7 +1182,7 @@
     }
 
     /* ======================================================================
-       Detail Drawer
+       DETAIL DRAWER (WITH WHATSAPP FOLLOW-UP PREVIEW)
        ====================================================================== */
 
     function drawerContext() {
@@ -935,6 +1293,29 @@
         const notes = node('section', 'drawer-section');
         notes.append(node('h3', '', 'Info Terakhir'), node('p', 'drawer-notes', textValue(readValue(row, 'infoTerakhir')) || 'Belum ada info terakhir.'));
         body.append(notes);
+
+        // WhatsApp Follow-Up Preview (pesan dapat ditinjau & diedit sebelum dikirim)
+        if (!['DO', 'CANCEL'].includes(statusOf(row))) {
+          const waSec = node('section', 'drawer-section');
+          waSec.append(node('h3', '', 'Tindak Lanjut WhatsApp'));
+          const waBox = node('div', 'wa-box');
+          const msgInput = node('textarea', 'field-control');
+          msgInput.rows = 3;
+          msgInput.value =
+            'Halo tim ' + (rowTeam(row, salesLookup) || salesOf(row) || '') +
+            ', mohon update progres SPK a.n. ' + (customerOf(row) || '-') +
+            ' (' + typeOf(row) + ', status ' + statusOf(row) + '). Terima kasih.';
+          const sendBtn = node('button', 'btn btn-secondary');
+          sendBtn.type = 'button';
+          sendBtn.append(icon('message-circle'), node('span', '', 'Buka WhatsApp dengan Pesan Ini'));
+          sendBtn.addEventListener('click', () => {
+            const url = 'https://wa.me/?text=' + encodeURIComponent(msgInput.value);
+            global.open(url, '_blank', 'noopener,noreferrer');
+          });
+          waBox.append(msgInput, sendBtn);
+          waSec.append(waBox);
+          body.append(waSec);
+        }
       } else if (view.type === 'transactions') {
         if (!view.rows.length) {
           body.append(node('div', 'empty-chart', 'Tidak ada transaksi.'));
@@ -965,7 +1346,9 @@
       if ($('downloadMonitoring')) $('downloadMonitoring').disabled = !ready || state.exporting.has('monitoring');
       if ($('downloadOsr')) $('downloadOsr').disabled = !ready || state.exporting.has('osr');
       const f = currentFilter();
-      text('exportPeriodText', prettyMonth(f.month) + ' ' + f.year);
+      const label = prettyMonth(f.month) + ' ' + f.year;
+      text('exportPeriodText', label);
+      text('exportOsrPeriodText', label);
     }
 
     function renderDashboard() {
@@ -1035,7 +1418,7 @@
       renderPricing(data);
       renderActivity(data);
       renderSpkOsTable(data);
-      renderMarketView();
+      renderMarketView(data);
       refreshIcons();
     }
 
