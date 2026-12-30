@@ -11,13 +11,48 @@
 
 const ALLOWED_GET_ACTIONS = new Set(['getMaster', 'getSpk', 'getDashboard', 'getLogs', 'exportExcel']);
 const ALLOWED_POST_ACTIONS = new Set(['createSpk', 'updateSpk', 'saveMaster', 'saveLog', 'initNewPeriod']);
+const ALLOWED_BRANCHES = new Set(['D660', 'D664']);
+
+function resolveBranchConfig(rawBranch) {
+  const code = String(rawBranch || 'D660').trim().toUpperCase();
+  const branch = ALLOWED_BRANCHES.has(code) ? code : 'D660';
+  // Mendukung 1 GAS_URL (multi-cabang via CONFIG.BRANCHES) ATAU GAS_URL_D664 terpisah jika diinginkan
+  const gasUrl = (branch === 'D664' && process.env.GAS_URL_D664
+    ? process.env.GAS_URL_D664
+    : process.env.GAS_URL || '').trim();
+  const apiSecret = (branch === 'D664' && process.env.API_SECRET_D664
+    ? process.env.API_SECRET_D664
+    : process.env.API_SECRET || '').trim();
+  return { branch, gasUrl, apiSecret };
+}
 
 module.exports = async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store');
   res.setHeader('Content-Type', 'application/json; charset=utf-8');
 
-  const gasUrl = (process.env.GAS_URL || '').trim();
-  const apiSecret = (process.env.API_SECRET || '').trim();
+  const method = (req.method || 'GET').toUpperCase();
+  if (method !== 'GET' && method !== 'POST') {
+    res.setHeader('Allow', 'GET, POST');
+    return res.status(405).json({ ok: false, error: 'Method tidak diizinkan.' });
+  }
+
+  let parsedBody = null;
+  if (method === 'POST') {
+    parsedBody = req.body;
+    if (typeof parsedBody === 'string') {
+      try {
+        parsedBody = JSON.parse(parsedBody);
+      } catch (_) {
+        return res.status(400).json({ ok: false, error: 'Body POST bukan JSON yang valid.' });
+      }
+    }
+    if (!parsedBody || typeof parsedBody !== 'object' || Array.isArray(parsedBody)) {
+      return res.status(400).json({ ok: false, error: 'Body POST tidak valid.' });
+    }
+  }
+
+  const rawBranch = method === 'GET' ? (req.query && req.query.branch) : (parsedBody && parsedBody.branch);
+  const { branch, gasUrl, apiSecret } = resolveBranchConfig(rawBranch);
 
   if (!gasUrl || !apiSecret) {
     return res.status(503).json({
@@ -38,12 +73,6 @@ module.exports = async function handler(req, res) {
       ok: false,
       error: 'Konfigurasi GAS_URL di server tidak valid.'
     });
-  }
-
-  const method = (req.method || 'GET').toUpperCase();
-  if (method !== 'GET' && method !== 'POST') {
-    res.setHeader('Allow', 'GET, POST');
-    return res.status(405).json({ ok: false, error: 'Method tidak diizinkan.' });
   }
 
   const controller = new AbortController();
@@ -69,6 +98,7 @@ module.exports = async function handler(req, res) {
           targetUrl.searchParams.set(key, String(value));
         }
       });
+      targetUrl.searchParams.set('branch', branch);
       targetUrl.searchParams.set('secret', apiSecret);
 
       fetchInit = {
@@ -77,24 +107,12 @@ module.exports = async function handler(req, res) {
         signal: controller.signal
       };
     } else {
-      let body = req.body;
-      if (typeof body === 'string') {
-        try {
-          body = JSON.parse(body);
-        } catch (_) {
-          return res.status(400).json({ ok: false, error: 'Body POST bukan JSON yang valid.' });
-        }
-      }
-      if (!body || typeof body !== 'object' || Array.isArray(body)) {
-        return res.status(400).json({ ok: false, error: 'Body POST tidak valid.' });
-      }
-
-      const action = String(body.action || '').trim();
+      const action = String(parsedBody.action || '').trim();
       if (!ALLOWED_POST_ACTIONS.has(action)) {
         return res.status(400).json({ ok: false, error: 'Action POST tidak valid.' });
       }
 
-      const forwardBody = { ...body, secret: apiSecret };
+      const forwardBody = { ...parsedBody, branch, secret: apiSecret };
       fetchInit = {
         method: 'POST',
         headers: { 'Content-Type': 'text/plain;charset=UTF-8' },

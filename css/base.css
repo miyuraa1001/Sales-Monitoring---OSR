@@ -156,6 +156,67 @@ button:disabled {
   color: var(--text);
 }
 
+/* Multi-Branch Switcher (D660 A. Yani <-> D664 Lampung Timur) */
+.header-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.branch-switcher {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 3px;
+  background: #F1F5F9;
+  border: 1px solid #CBD5E1;
+  border-radius: 7px;
+  flex-shrink: 0;
+}
+
+.branch-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: #334155;
+  border-radius: 5px;
+  min-height: 32px;
+  padding: 5px 10px;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: nowrap;
+  transition: background-color .12s ease, color .12s ease, border-color .12s ease;
+}
+
+.branch-btn:hover:not([aria-pressed="true"]):not(:disabled) {
+  background: #E2E8F0;
+  color: var(--text);
+}
+
+.branch-btn[aria-pressed="true"] {
+  background: #0F172A;
+  color: #FFFFFF;
+  border-color: #0F172A;
+}
+
+.branch-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: .55;
+}
+
+.branch-btn[aria-pressed="true"] .branch-dot {
+  background: #EF4444;
+  opacity: 1;
+}
+
 /* Status Banner */
 .connection {
   display: flex;

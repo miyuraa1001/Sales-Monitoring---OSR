@@ -5,7 +5,7 @@
   'use strict';
 
   const App = (global.App = global.App || {});
-  const { API_ENDPOINT, DEMO_MODE } = App.Config;
+  const { API_ENDPOINT, DEMO_MODE, getActiveBranch } = App.Config;
 
   const $ = id => document.getElementById(id);
 
@@ -130,9 +130,10 @@
     global.setTimeout(() => item.remove(), type === 'error' ? 10000 : 5000);
   }
 
-  async function gasRequest(action, { query = {}, post = null, timeoutMs = 30000 } = {}) {
+  async function gasRequest(action, { query = {}, post = null, branch = null, timeoutMs = 30000 } = {}) {
     if (DEMO_MODE) throw new Error('Mode demo aktif (file lokal).');
 
+    const activeBranch = branch || getActiveBranch();
     const url = new URL(API_ENDPOINT, global.location.origin);
     const controller = new AbortController();
     const timer = global.setTimeout(() => controller.abort(), timeoutMs);
@@ -142,12 +143,13 @@
       init = {
         method: 'POST',
         headers: { 'Content-Type': 'application/json;charset=UTF-8' },
-        body: JSON.stringify(post),
+        body: JSON.stringify({ ...post, branch: post.branch || activeBranch }),
         signal: controller.signal,
         redirect: 'follow'
       };
     } else {
       url.searchParams.set('action', action);
+      url.searchParams.set('branch', activeBranch);
       Object.entries(query).forEach(([key, value]) => url.searchParams.set(key, String(value)));
     }
 

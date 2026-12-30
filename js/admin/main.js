@@ -9,12 +9,13 @@
   const {
     MONTHS,
     YEARS,
-    AREAS,
     DEMO_MODE,
     STORAGE_KEYS,
-    DEMO_DROPDOWNS,
-    DEMO_SALES,
-    DEMO_ROWS
+    getActiveBranch,
+    setActiveBranch,
+    getBranchInfo,
+    getDemoBranchData,
+    storageKeyFor
   } = App.Config;
   const {
     $,
@@ -47,6 +48,7 @@
   } = App.AdminAnalytics;
 
   const state = {
+    branch: getActiveBranch(),
     tab: 'dashboard',
     master: null,
     salesList: [],
@@ -116,34 +118,37 @@
 
   function demoMasterResponse() {
     let saved = null;
+    const key = storageKeyFor(STORAGE_KEYS.adminDemoMaster, state.branch);
     try {
-      const raw = localStorage.getItem(STORAGE_KEYS.adminDemoMaster);
+      const raw = localStorage.getItem(key);
       if (raw) saved = readMasterResponse(JSON.parse(raw));
     } catch (_) {
       state.demoStorageFailed = true;
     }
     if (saved) return { ok: true, master: saved.master, salesList: saved.salesList };
+    const demoData = getDemoBranchData(state.branch);
     return {
       ok: true,
       master: {
-        ...clone(DEMO_DROPDOWNS),
-        sales: DEMO_SALES.map(s => s.nama),
+        ...clone(demoData.dropdowns),
+        sales: demoData.sales.map(s => s.nama),
         bulan: MONTHS.slice(),
         status: ['PENDING', 'VALID', 'DO', 'CANCEL']
       },
-      salesList: clone(DEMO_SALES)
+      salesList: clone(demoData.sales)
     };
   }
 
   async function getMasterData() {
     if (DEMO_MODE) return state.demoMasterCache ? clone(state.demoMasterCache) : demoMasterResponse();
-    return gasRequest('getMaster');
+    return gasRequest('getMaster', { branch: state.branch });
   }
 
   async function getDashboardOrSpkData(month, year, area) {
     if (DEMO_MODE) {
+      const demoData = getDemoBranchData(state.branch);
       return {
-        rows: clone(DEMO_ROWS.filter(row => rowMonth(row) === month)),
+        rows: clone(demoData.rows.filter(row => rowMonth(row) === month)),
         salesTargets: null,
         config: null
       };
@@ -151,6 +156,7 @@
     const monthNum = MONTHS.indexOf(month) + 1;
     try {
       const dash = await gasRequest('getDashboard', {
+        branch: state.branch,
         query: { tahun: year, bulan: monthNum, area: area || 'ALL' },
         timeoutMs: 28000
       });
@@ -164,7 +170,7 @@
     } catch (_) {
       // Fallback ke getSpk apabila Code.gs versi lama masih terdeploy
     }
-    const data = await gasRequest('getSpk', { query: { bulan: month, tahun: year } });
+    const data = await gasRequest('getSpk', { branch: state.branch, query: { bulan: month, tahun: year } });
     if (!Array.isArray(data.rows)) throw new Error('rows pada respons getSpk bukan daftar.');
     return {
       rows: data.rows.filter(row => row && typeof row === 'object' && !Array.isArray(row)),
@@ -174,8 +180,8 @@
   }
 
   async function saveMasterData(salesList, dropdowns) {
-    const payload = { action: 'saveMaster', salesList: clone(salesList), dropdowns: clone(dropdowns) };
-    if (!DEMO_MODE) return gasRequest('saveMaster', { post: payload });
+    const payload = { action: 'saveMaster', branch: state.branch, salesList: clone(salesList), dropdowns: clone(dropdowns) };
+    if (!DEMO_MODE) return gasRequest('saveMaster', { branch: state.branch, post: payload });
 
     const demoResponse = {
       ok: true,
@@ -184,7 +190,7 @@
     };
     state.demoMasterCache = clone(demoResponse);
     try {
-      localStorage.setItem(STORAGE_KEYS.adminDemoMaster, JSON.stringify(demoResponse));
+      localStorage.setItem(storageKeyFor(STORAGE_KEYS.adminDemoMaster, state.branch), JSON.stringify(demoResponse));
       state.demoStorageFailed = false;
     } catch (_) {
       state.demoStorageFailed = true;
@@ -206,18 +212,75 @@
     renderDashboard: dashboardUI.renderDashboard
   });
 
+  function syncBranchHeader() {
+    const info = getBranchInfo(state.branch);
+    const sub = $('branchSubtitle');
+    if (sub) sub.textContent = info.name;
+    document.title = 'Executive Monitoring — ' + info.name;
+    document.querySelectorAll('.branch-btn[data-branch]').forEach(btn => {
+      btn.setAttribute('aria-pressed', String(btn.dataset.branch === state.branch));
+    });
+  }
+
+  function syncAreaFilterOptions(cabangOptions) {
+    const info = getBranchInfo(state.branch);
+    const list = Array.isArray(cabangOptions) && cabangOptions.length
+      ? ['ALL', ...cabangOptions]
+      : info.areas.slice();
+    const prev = $('filterArea').value;
+    fillSelect($('filterArea'), list, list.includes(prev) ? prev : 'ALL');
+  }
+
   function applyMasterData(response, preserveDraft = false) {
     const data = readMasterResponse(response);
     state.master = data.master;
     state.salesList = data.salesList;
     state.dropdowns = data.dropdowns;
     state.masterReady = true;
+    syncAreaFilterOptions(data.dropdowns.cabang);
     if (!preserveDraft || !state.dirty) {
       state.draftSales = clone(data.salesList);
       state.draftDropdowns = clone(data.dropdowns);
       state.dirty = false;
     }
     masterUI.renderMaster();
+  }
+
+  async function switchBranch(nextCode) {
+    const target = setActiveBranch(nextCode);
+    if (target === state.branch) return;
+    if (state.saving) return;
+    if (state.dirty) {
+      const ok = global.confirm('Ada perubahan Master Data yang belum disimpan. Pindah cabang dan buang draft saat ini?');
+      if (!ok) return;
+    }
+
+    state.branch = target;
+    state.dirty = false;
+    state.master = null;
+    state.salesList = [];
+    state.dropdowns = null;
+    state.draftSales = [];
+    state.draftDropdowns = null;
+    state.masterReady = false;
+    state.rowsReady = false;
+    state.rows = [];
+    state.dashboardSalesTargets = null;
+    state.dashboardConfig = null;
+    state.demoMasterCache = null;
+    state.radarExpanded = false;
+    state.radarFilter = 'all';
+
+    syncBranchHeader();
+    syncAreaFilterOptions(null);
+    if (logsUI && typeof logsUI.resetForBranch === 'function') {
+      logsUI.resetForBranch();
+    }
+
+    const info = getBranchInfo(state.branch);
+    toast('info', 'Beralih ke ' + info.shortLabel, 'Memuat data ' + info.name + '…');
+    await refreshAll(false);
+    if (state.tab === 'logs') logsUI.loadLogs(false);
   }
 
   async function loadMaster() {
@@ -232,12 +295,14 @@
       const response = await getMasterData();
       applyMasterData(response, true);
       if (DEMO_MODE) {
+        const info = getBranchInfo(state.branch);
+        const demoData = getDemoBranchData(state.branch);
         setConnection(
           'demo',
-          'Mode demo.',
+          'Mode demo (' + info.shortLabel + ').',
           state.demoStorageFailed
             ? 'Data merupakan contoh. Penyimpanan browser tidak tersedia; perubahan master bertahan selama halaman terbuka.'
-            : '12 transaksi contoh Januari 2026. Perubahan master & log tersimpan di browser ini; database Google Sheets tidak diubah.'
+            : demoData.rows.length + ' transaksi contoh Januari 2026 (' + info.name + '). Perubahan master & log tersimpan di browser ini.'
         );
       } else {
         $('connectionBanner').hidden = true;
@@ -406,7 +471,8 @@
   function createDemoExport(mode, period, keepSpk) {
     const parts = String(period || 'JANUARI 2026').split(' ');
     const filter = { month: parts[0] || 'JANUARI', year: parts[1] || '2026', area: 'ALL' };
-    const data = calculateDashboard(DEMO_ROWS, state.salesList, filter);
+    const demoData = getDemoBranchData(state.branch);
+    const data = calculateDashboard(demoData.rows, state.salesList, filter);
 
     let sheets;
     let filename;
@@ -416,7 +482,7 @@
           name: 'Monitoring',
           rows: [
             ['Indikator', 'Realisasi', 'Target / Catatan'],
-            ['Periode', period, 'DEMO seluruh area'],
+            ['Periode', period, 'DEMO ' + state.branch + ' seluruh area'],
             ['Total SPK', data.totals.spk, data.totals.targetSpk],
             ['Total DO', data.totals.do, data.totals.targetDo],
             ['Konversi DO/SPK (%)', data.totals.conversion === null ? '' : Math.round(data.totals.conversion * 10) / 10, ''],
@@ -430,14 +496,14 @@
         { name: 'Performa Sales', rows: exportPeopleRows(data) },
         { name: 'SPK Bulan', rows: exportTransactionRows(data.rows) }
       ];
-      if (keepSpk) sheets.push({ name: 'SPK ALL', rows: exportTransactionRows(DEMO_ROWS) });
-      filename = 'Monitoring_D660_' + period.replace(/[^A-Z0-9]+/gi, '_') + '_DEMO.xlsx';
+      if (keepSpk) sheets.push({ name: 'SPK ALL', rows: exportTransactionRows(demoData.rows) });
+      filename = 'Monitoring_' + state.branch + '_' + period.replace(/[^A-Z0-9]+/gi, '_') + '_DEMO.xlsx';
     } else {
       sheets = [
         { name: 'OSR', rows: exportPeopleRows(data) },
-        { name: 'SPK Referensi', rows: exportTransactionRows(DEMO_ROWS) }
+        { name: 'SPK Referensi', rows: exportTransactionRows(demoData.rows) }
       ];
-      filename = 'OSR_D660_DEMO.xlsx';
+      filename = 'OSR_' + state.branch + '_DEMO.xlsx';
     }
     return { ok: true, filename, base64: base64Encode(buildXlsx(sheets)) };
   }
@@ -462,6 +528,7 @@
       const response = DEMO_MODE
         ? createDemoExport(mode, periodLabel, Boolean(keepSpk))
         : await gasRequest('exportExcel', {
+          branch: state.branch,
           query: { mode, tahun: yearNum, bulan: monthNum, keepSpk: Boolean(keepSpk) },
           timeoutMs: 90000
         });
@@ -485,6 +552,10 @@
      ======================================================================== */
 
   function bindEvents() {
+    document.querySelectorAll('.branch-btn[data-branch]').forEach(btn => {
+      btn.addEventListener('click', () => switchBranch(btn.dataset.branch));
+    });
+
     $('tabDashboard').addEventListener('click', () => switchTab('dashboard'));
     $('tabLogs').addEventListener('click', () => switchTab('logs'));
     $('tabMaster').addEventListener('click', () => switchTab('master'));
@@ -607,9 +678,10 @@
 
   function init() {
     const defaults = periodDefaults();
+    syncBranchHeader();
     fillSelect($('filterMonth'), MONTHS, defaults.month);
     fillSelect($('filterYear'), YEARS, defaults.year);
-    fillSelect($('filterArea'), AREAS, 'ALL');
+    syncAreaFilterOptions(null);
     bindEvents();
     logsUI.init();
     masterUI.renderMaster();

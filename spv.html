@@ -37,19 +37,25 @@
         <span class="brand-divider" aria-hidden="true"></span>
         <div class="min-w-0">
           <h1 class="brand-title">Portal SPV — Input &amp; Progress SPK</h1>
-          <p class="brand-subtitle">DSO Lampung A. Yani (D660) · Monitoring Harian SPK &amp; OSR</p>
+          <p id="branchSubtitle" class="brand-subtitle">DSO Lampung A. Yani (D660) · Monitoring Harian SPK &amp; OSR</p>
         </div>
       </div>
-      <nav class="tab-list" aria-label="Navigasi portal" role="tablist">
-        <button type="button" id="tabInput" class="tab-button" role="tab" aria-selected="true" aria-controls="panelInput" tabindex="0">
-          <i data-lucide="file-plus-2" aria-hidden="true"></i>
-          <span>Input SPK Baru</span>
-        </button>
-        <button type="button" id="tabProgress" class="tab-button" role="tab" aria-selected="false" aria-controls="panelProgress" tabindex="-1">
-          <i data-lucide="list-checks" aria-hidden="true"></i>
-          <span>Update Progress</span>
-        </button>
-      </nav>
+      <div class="header-controls">
+        <div class="branch-switcher" role="group" aria-label="Pilih cabang aktif">
+          <button type="button" class="branch-btn" data-branch="D660" aria-pressed="true"><span class="branch-dot" aria-hidden="true"></span><span>D660 A. Yani</span></button>
+          <button type="button" class="branch-btn" data-branch="D664" aria-pressed="false"><span class="branch-dot" aria-hidden="true"></span><span>D664 Lampung Timur</span></button>
+        </div>
+        <nav class="tab-list" aria-label="Navigasi portal" role="tablist">
+          <button type="button" id="tabInput" class="tab-button" role="tab" aria-selected="true" aria-controls="panelInput" tabindex="0">
+            <i data-lucide="file-plus-2" aria-hidden="true"></i>
+            <span>Input SPK Baru</span>
+          </button>
+          <button type="button" id="tabProgress" class="tab-button" role="tab" aria-selected="false" aria-controls="panelProgress" tabindex="-1">
+            <i data-lucide="list-checks" aria-hidden="true"></i>
+            <span>Update Progress</span>
+          </button>
+        </nav>
+      </div>
     </div>
   </header>
 

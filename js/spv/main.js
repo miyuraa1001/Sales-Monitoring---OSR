@@ -10,8 +10,13 @@
     STATUSES,
     DEMO_MODE,
     STORAGE_KEYS,
-    DEMO_ROWS,
-    DEFAULT_SPV_MASTER
+    DEFAULT_SPV_MASTER,
+    getActiveBranch,
+    setActiveBranch,
+    getBranchInfo,
+    getDemoBranchData,
+    getDefaultSpvMaster,
+    storageKeyFor
   } = App.Config;
   const {
     $,
@@ -43,7 +48,8 @@
   } = App.SpvFields;
 
   const state = {
-    master: DEFAULT_SPV_MASTER,
+    branch: getActiveBranch(),
+    master: getDefaultSpvMaster(getActiveBranch()),
     masterReady: false,
     masterLoading: false,
     rows: [],
@@ -133,9 +139,10 @@
      ======================================================================== */
 
   function demoSeed() {
-    return DEMO_ROWS.map(row => ({
+    const demoData = getDemoBranchData(state.branch);
+    return demoData.rows.map(row => ({
       ...row,
-      kabupaten: 'Bandar Lampung',
+      kabupaten: state.branch === 'D664' ? 'Lampung Timur' : 'Bandar Lampung',
       pekerjaan: '',
       tandaJadi: '',
       inAcc: '',
@@ -152,7 +159,7 @@
 
   function saveDemoRows() {
     try {
-      localStorage.setItem(STORAGE_KEYS.spvDemoSpk, JSON.stringify(state.demoRows));
+      localStorage.setItem(storageKeyFor(STORAGE_KEYS.spvDemoSpk, state.branch), JSON.stringify(state.demoRows));
     } catch (_) {
       state.demoStorageFailed = true;
       setConnection('demo', 'Mode demo.', 'Data hanya disimpan selama halaman ini terbuka karena penyimpanan browser tidak tersedia.');
@@ -162,7 +169,7 @@
   function getDemoRows() {
     if (state.demoRows !== null) return state.demoRows;
     try {
-      const saved = localStorage.getItem(STORAGE_KEYS.spvDemoSpk);
+      const saved = localStorage.getItem(storageKeyFor(STORAGE_KEYS.spvDemoSpk, state.branch));
       if (saved !== null) {
         const parsed = JSON.parse(saved);
         if (Array.isArray(parsed) && parsed.every(row => row && typeof row === 'object' && rowId(row))) {
@@ -196,14 +203,14 @@
   }
 
   async function getMasterData() {
-    if (DEMO_MODE) return DEFAULT_SPV_MASTER;
-    const response = await gasRequest('getMaster', { timeoutMs: 25000 });
+    if (DEMO_MODE) return getDefaultSpvMaster(state.branch);
+    const response = await gasRequest('getMaster', { branch: state.branch, timeoutMs: 25000 });
     return response.master;
   }
 
   async function getSpkData(bulan) {
     if (DEMO_MODE) return getDemoRows().filter(row => statusValue(row.bulan) === statusValue(bulan));
-    const response = await gasRequest('getSpk', { query: { bulan }, timeoutMs: 25000 });
+    const response = await gasRequest('getSpk', { branch: state.branch, query: { bulan }, timeoutMs: 25000 });
     if (!Array.isArray(response.rows)) throw new Error('Daftar SPK pada respons server tidak valid.');
     return response.rows.filter(row => row && typeof row === 'object' && !Array.isArray(row));
   }
@@ -215,7 +222,7 @@
       saveDemoRows();
       return { ok: true, idSpk };
     }
-    return gasRequest('createSpk', { post: { action: 'createSpk', payload }, timeoutMs: 25000 });
+    return gasRequest('createSpk', { branch: state.branch, post: { action: 'createSpk', branch: state.branch, payload }, timeoutMs: 25000 });
   }
 
   async function updateSpk(idSpk, payload) {
@@ -227,7 +234,33 @@
       saveDemoRows();
       return { ok: true, idSpk };
     }
-    return gasRequest('updateSpk', { post: { action: 'updateSpk', idSpk, payload }, timeoutMs: 25000 });
+    return gasRequest('updateSpk', { branch: state.branch, post: { action: 'updateSpk', branch: state.branch, idSpk, payload }, timeoutMs: 25000 });
+  }
+
+  function syncBranchHeader() {
+    const info = getBranchInfo(state.branch);
+    const sub = $('branchSubtitle');
+    if (sub) sub.textContent = info.name + ' · Monitoring Harian SPK & OSR';
+    document.title = 'Portal SPV — ' + info.name;
+    document.querySelectorAll('.branch-btn[data-branch]').forEach(btn => {
+      btn.setAttribute('aria-pressed', String(btn.dataset.branch === state.branch));
+    });
+  }
+
+  async function switchBranch(nextCode) {
+    const target = setActiveBranch(nextCode);
+    if (target === state.branch || state.creating || state.updating) return;
+    state.branch = target;
+    state.master = getDefaultSpvMaster(state.branch);
+    state.masterReady = false;
+    state.rows = [];
+    state.loadedMonth = null;
+    state.demoRows = null;
+    syncBranchHeader();
+    resetCreateForm();
+    const info = getBranchInfo(state.branch);
+    toast('info', 'Beralih ke ' + info.shortLabel, 'Memuat data ' + info.name + '…');
+    await loadMaster();
   }
 
   /* ========================================================================
@@ -493,6 +526,10 @@
   }
 
   function bindEvents() {
+    document.querySelectorAll('.branch-btn[data-branch]').forEach(btn => {
+      btn.addEventListener('click', () => switchBranch(btn.dataset.branch));
+    });
+
     $('tabInput').addEventListener('click', () => switchTab('input'));
     $('tabProgress').addEventListener('click', () => switchTab('progress'));
     [$('tabInput'), $('tabProgress')].forEach(tab => {
@@ -541,6 +578,7 @@
   }
 
   function init() {
+    syncBranchHeader();
     renderFields();
     resetCreateForm();
     fillSelect($('filterMonth'), optionsFor('bulan'), { noBlank: true, selected: currentMonth() });

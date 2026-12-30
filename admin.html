@@ -41,20 +41,26 @@
         <span class="brand-divider" aria-hidden="true"></span>
         <div class="min-w-0">
           <h1 class="brand-title">Executive Monitoring</h1>
-          <p class="brand-subtitle">DSO Lampung A. Yani (D660)</p>
+          <p id="branchSubtitle" class="brand-subtitle">DSO Lampung A. Yani (D660)</p>
         </div>
       </div>
-      <nav class="tab-list" aria-label="Navigasi admin" role="tablist">
-        <button id="tabDashboard" class="tab-button" type="button" role="tab" aria-selected="true" aria-controls="panelDashboard" tabindex="0">
-          <span>Dashboard &amp; Analisis</span>
-        </button>
-        <button id="tabLogs" class="tab-button" type="button" role="tab" aria-selected="false" aria-controls="panelLogs" tabindex="-1">
-          <span>Input Log Bulanan</span>
-        </button>
-        <button id="tabMaster" class="tab-button" type="button" role="tab" aria-selected="false" aria-controls="panelMaster" tabindex="-1">
-          <span>Kelola Master Data</span>
-        </button>
-      </nav>
+      <div class="header-controls">
+        <div class="branch-switcher" role="group" aria-label="Pilih cabang aktif">
+          <button type="button" class="branch-btn" data-branch="D660" aria-pressed="true"><span class="branch-dot" aria-hidden="true"></span><span>D660 A. Yani</span></button>
+          <button type="button" class="branch-btn" data-branch="D664" aria-pressed="false"><span class="branch-dot" aria-hidden="true"></span><span>D664 Lampung Timur</span></button>
+        </div>
+        <nav class="tab-list" aria-label="Navigasi admin" role="tablist">
+          <button id="tabDashboard" class="tab-button" type="button" role="tab" aria-selected="true" aria-controls="panelDashboard" tabindex="0">
+            <span>Dashboard &amp; Analisis</span>
+          </button>
+          <button id="tabLogs" class="tab-button" type="button" role="tab" aria-selected="false" aria-controls="panelLogs" tabindex="-1">
+            <span>Input Log Bulanan</span>
+          </button>
+          <button id="tabMaster" class="tab-button" type="button" role="tab" aria-selected="false" aria-controls="panelMaster" tabindex="-1">
+            <span>Kelola Master Data</span>
+          </button>
+        </nav>
+      </div>
     </div>
   </header>
 

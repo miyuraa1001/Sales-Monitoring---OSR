@@ -18,7 +18,8 @@
     MARKET_SPECIAL_TYPES,
     DEMO_MODE,
     DEMO_COMPETITORS,
-    STORAGE_KEYS
+    STORAGE_KEYS,
+    storageKeyFor
   } = App.Config;
   const {
     $,
@@ -85,7 +86,7 @@
 
     function readDemoStore() {
       try {
-        const raw = localStorage.getItem(STORAGE_KEYS.adminDemoLogs);
+        const raw = localStorage.getItem(storageKeyFor(STORAGE_KEYS.adminDemoLogs, state.branch));
         if (raw) return JSON.parse(raw);
       } catch (_) {
         // Ignore storage error
@@ -95,7 +96,7 @@
 
     function writeDemoStore(store) {
       try {
-        localStorage.setItem(STORAGE_KEYS.adminDemoLogs, JSON.stringify(store));
+        localStorage.setItem(storageKeyFor(STORAGE_KEYS.adminDemoLogs, state.branch), JSON.stringify(store));
       } catch (_) {
         // Ignore storage error
       }
@@ -947,11 +948,19 @@
       }
     }
 
+    function resetForBranch() {
+      logState.loaded = false;
+      logState.error = '';
+      logState.data = { sales: [], unit: [], periode: null, market: [], kompetitor: [] };
+      render();
+    }
+
     return {
       init,
       render,
       loadLogs,
-      ensureLoaded
+      ensureLoaded,
+      resetForBranch
     };
   }
 
