@@ -26,6 +26,7 @@
   } = App.Utils;
   const {
     prettyMonth,
+    resolvePeriodSpec,
     rowYear,
     rowMonth,
     salesOf,
@@ -284,7 +285,7 @@
             plugins: { legend: { display: false } },
             scales: {
               x: {
-                title: { display: true, text: 'Tanggal (' + prettyMonth(data.filter.month) + ' ' + data.filter.year + ')', color: th.tick, font: { size: 11 } },
+                title: { display: true, text: cum.mode === 'daily' ? ('Tanggal (' + data.periodSpec.label + ')') : ('Periode (' + data.periodSpec.label + ')'), color: th.tick, font: { size: 11 } },
                 ticks: { color: th.tick, font: { size: 10 }, maxTicksLimit: 12 },
                 grid: { display: false }
               },
@@ -306,17 +307,23 @@
       }
 
       if (strip && data.comparison) {
-        const tags = ['N-2', 'N-1', 'N (Aktif)'];
-        strip.replaceChildren(...data.comparison.periods.map((p, idx) => {
-          const cell = node('div', 'comp-cell' + (idx === 2 ? ' is-current' : ''));
-          cell.append(
-            node('div', 'comp-period', tags[idx] + ' · ' + p.label),
-            node('div', 'comp-values', p.hasData
-              ? fmt(p.spk) + ' SPK · ' + fmt(p.do) + ' DO' + (p.mscp !== null ? ' · ' + pct(p.mscp) : '')
-              : 'Data belum tersedia')
-          );
-          return cell;
-        }));
+        if (!data.comparison.periods.length) {
+          strip.hidden = true;
+          strip.replaceChildren();
+        } else {
+          strip.hidden = false;
+          const tags = ['N-2', 'N-1', 'N (Aktif)'];
+          strip.replaceChildren(...data.comparison.periods.map((p, idx) => {
+            const cell = node('div', 'comp-cell' + (idx === 2 ? ' is-current' : ''));
+            cell.append(
+              node('div', 'comp-period', tags[idx] + ' · ' + p.label),
+              node('div', 'comp-values', p.hasData
+                ? fmt(p.spk) + ' SPK · ' + fmt(p.do) + ' DO' + (p.mscp !== null ? ' · ' + pct(p.mscp) : '')
+                : 'Data belum tersedia')
+            );
+            return cell;
+          }));
+        }
       }
     }
 
@@ -1342,18 +1349,21 @@
     }
 
     function updateExportButtons() {
-      const ready = DEMO_MODE ? state.masterReady && state.rowsReady && !state.rowsLoading : state.masterReady;
+      const f = currentFilter();
+      const spec = resolvePeriodSpec(f.month, f.year);
+      const isSingle = spec.isSingleMonth && !spec.isAllYears;
+      const ready = isSingle && (DEMO_MODE ? state.masterReady && state.rowsReady && !state.rowsLoading : state.masterReady);
       if ($('downloadMonitoring')) $('downloadMonitoring').disabled = !ready || state.exporting.has('monitoring');
       if ($('downloadOsr')) $('downloadOsr').disabled = !ready || state.exporting.has('osr');
-      const f = currentFilter();
-      const label = prettyMonth(f.month) + ' ' + f.year;
+      const label = isSingle ? spec.label : (spec.label + ' — Pilih 1 bulan & 1 tahun untuk export Excel');
       text('exportPeriodText', label);
       text('exportOsrPeriodText', label);
     }
 
     function renderDashboard() {
       const filter = currentFilter();
-      text('periodLabel', prettyMonth(filter.month) + ' ' + filter.year + ' · DSO Lampung Ahmad Yani (D660)');
+      const spec = resolvePeriodSpec(filter.month, filter.year);
+      text('periodLabel', spec.label + ' · DSO Lampung Ahmad Yani (D660)');
       if ($('demoModeBadge')) $('demoModeBadge').hidden = !DEMO_MODE;
       $('dashboardError').hidden = !state.rowsError;
       text('dashboardErrorText', state.rowsError);

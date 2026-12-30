@@ -173,6 +173,48 @@
     return { year: String(y), yearNum: y, monthNum: m, month: MONTHS[m - 1] };
   }
 
+  const PERIOD_PRESETS = {
+    ALL: { label: 'Semua Bulan', months: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12] },
+    SEM1: { label: 'Semester 1 (Jan–Jun)', months: [1, 2, 3, 4, 5, 6] },
+    SEM2: { label: 'Semester 2 (Jul–Des)', months: [7, 8, 9, 10, 11, 12] },
+    Q1: { label: 'Q1 (Jan–Mar)', months: [1, 2, 3] },
+    Q2: { label: 'Q2 (Apr–Jun)', months: [4, 5, 6] },
+    Q3: { label: 'Q3 (Jul–Sep)', months: [7, 8, 9] },
+    Q4: { label: 'Q4 (Okt–Des)', months: [10, 11, 12] }
+  };
+
+  function resolvePeriodSpec(monthFilter, yearFilter) {
+    const mKey = upper(monthFilter || 'ALL');
+    const yKey = upper(yearFilter || 'ALL');
+    const isAllYears = !yKey || yKey === 'ALL';
+    const preset = PERIOD_PRESETS[mKey];
+
+    if (preset) {
+      const yearLabel = isAllYears ? 'Semua Tahun' : yKey;
+      return {
+        monthKey: mKey,
+        yearKey: isAllYears ? 'ALL' : yKey,
+        isAllYears,
+        isSingleMonth: false,
+        months: preset.months.slice(),
+        endMonthNum: preset.months[preset.months.length - 1],
+        label: preset.label + ' · ' + yearLabel
+      };
+    }
+
+    const mNum = monthToNum(mKey) || 1;
+    const yearLabel = isAllYears ? 'Semua Tahun' : yKey;
+    return {
+      monthKey: MONTHS[mNum - 1],
+      yearKey: isAllYears ? 'ALL' : yKey,
+      isAllYears,
+      isSingleMonth: true,
+      months: [mNum],
+      endMonthNum: mNum,
+      label: prettyMonth(MONTHS[mNum - 1]) + ' ' + yearLabel
+    };
+  }
+
   function comparePeriod(yearA, monthA, yearB, monthB) {
     return (yearA * 12 + monthA) - (yearB * 12 + monthB);
   }
@@ -487,25 +529,29 @@
     const officialSources = extra.officialSources || DEFAULT_OFFICIAL_SOURCES;
     const adv = filter.advanced || null;
 
-    const selectedYearNum = Number(filter.year);
-    const selectedMonthNum = monthToNum(filter.month);
+    const periodSpec = resolvePeriodSpec(filter.month, filter.year);
+    const allowedMonthSet = new Set(periodSpec.months);
+    const isSinglePeriod = periodSpec.isSingleMonth && !periodSpec.isAllYears;
+    const selectedYearNum = periodSpec.isAllYears ? 0 : Number(periodSpec.yearKey);
+    const selectedMonthNum = periodSpec.endMonthNum;
     const salesLookup = new Map(salesList.map(sales => [nameKey(sales.nama), sales]));
 
     // 1. Pisahkan baris yang tahun transaksinya tidak terverifikasi (TIDAK diam-diam masuk periode terpilih)
     const unverifiedYearRows = allRows.filter(row => {
       if (rowYear(row)) return false;
-      const m = rowMonth(row);
-      if (m && m !== filter.month) return false;
+      const mNum = monthToNum(rowMonth(row));
+      if (mNum && !allowedMonthSet.has(mNum)) return false;
       if (!areaMatches(rowArea(row, salesLookup), filter.area)) return false;
       return matchesAdvancedFilters(row, salesLookup, adv);
     });
 
-    // 2. Baris transaksi terverifikasi pada periode terpilih
+    // 2. Baris transaksi terverifikasi pada periode terpilih (mendukung Bulan, Q1-Q4, Semester 1-2, Semua Bulan & Semua Tahun)
     const rows = allRows.filter(row => {
       const y = rowYear(row);
-      const m = rowMonth(row);
-      if (!y || !m) return false;
-      if (y !== String(filter.year) || m !== filter.month) return false;
+      const mNum = monthToNum(rowMonth(row));
+      if (!y || !mNum) return false;
+      if (!periodSpec.isAllYears && y !== periodSpec.yearKey) return false;
+      if (!allowedMonthSet.has(mNum)) return false;
       if (!areaMatches(rowArea(row, salesLookup), filter.area)) return false;
       return matchesAdvancedFilters(row, salesLookup, adv);
     });
@@ -526,14 +572,18 @@
       if (adv && adv.team && adv.team !== 'ALL' && upper(sales.team) !== upper(adv.team)) return false;
       return true;
     });
-    const spkTargetInfo = computeTargetSummary(activeSales, 'targetSpk');
-    const doTargetInfo = computeTargetSummary(activeSales, 'targetDo');
+    const spkTargetInfo = isSinglePeriod
+      ? computeTargetSummary(activeSales, 'targetSpk')
+      : { total: null, configuredCount: 0, totalCount: activeSales.length, status: 'range' };
+    const doTargetInfo = isSinglePeriod
+      ? computeTargetSummary(activeSales, 'targetDo')
+      : { total: null, configuredCount: 0, totalCount: activeSales.length, status: 'range' };
 
     // 5. Hari kerja dari Log_Periode (0 / kosong => null = "Belum ditetapkan")
-    const rawHariKerja = extra.logPeriode ? integerTarget(extra.logPeriode.HARI_KERJA) : 0;
+    const rawHariKerja = (isSinglePeriod && extra.logPeriode) ? integerTarget(extra.logPeriode.HARI_KERJA) : 0;
     const hariKerja = rawHariKerja > 0 ? rawHariKerja : null;
 
-    // 6. Active Outstanding = PENDING + VALID dari periode berjalan & periode sebelumnya (termasuk lintas tahun)
+    // 6. Active Outstanding = PENDING + VALID + APPROVE dari periode berjalan & periode sebelumnya (termasuk lintas tahun)
     const nowParts = new Intl.DateTimeFormat('en-GB', {
       timeZone: 'Asia/Jakarta',
       year: 'numeric',
@@ -544,8 +594,10 @@
     const refMonth = Number(nowParts.find(p => p.type === 'month').value);
     const refDay = Number(nowParts.find(p => p.type === 'day').value);
 
-    const isSelectedPastMonth = comparePeriod(selectedYearNum, selectedMonthNum, refYear, refMonth) < 0;
-    const daysInSelectedMonth = new Date(Date.UTC(selectedYearNum, selectedMonthNum, 0)).getUTCDate();
+    const isSelectedPastMonth = !periodSpec.isAllYears && comparePeriod(selectedYearNum, selectedMonthNum, refYear, refMonth) < 0;
+    const daysInSelectedMonth = periodSpec.isAllYears
+      ? 31
+      : new Date(Date.UTC(selectedYearNum, selectedMonthNum, 0)).getUTCDate();
     const agingRefUtc = isSelectedPastMonth
       ? Date.UTC(selectedYearNum, selectedMonthNum - 1, daysInSelectedMonth)
       : Date.UTC(refYear, refMonth - 1, refDay);
@@ -557,14 +609,20 @@
         const y = Number(rowYear(row));
         const m = monthToNum(rowMonth(row));
         if (!y || !m) return false;
-        if (comparePeriod(y, m, selectedYearNum, selectedMonthNum) > 0) return false;
+        if (periodSpec.isAllYears) {
+          if (!allowedMonthSet.has(m)) return false;
+        } else if (comparePeriod(y, m, selectedYearNum, selectedMonthNum) > 0) {
+          return false;
+        }
         if (!areaMatches(rowArea(row, salesLookup), filter.area)) return false;
         return matchesAdvancedFilters(row, salesLookup, adv);
       })
       .map(row => {
         const y = Number(rowYear(row));
         const m = monthToNum(rowMonth(row));
-        const isCarryOver = comparePeriod(y, m, selectedYearNum, selectedMonthNum) < 0;
+        const isCarryOver = !periodSpec.isAllYears && (
+          y < selectedYearNum || (y === selectedYearNum && !allowedMonthSet.has(m))
+        );
         const agingDays = computeAgingDays(row, agingRefUtc);
         return {
           row,
@@ -742,82 +800,149 @@
     });
     const sources = [...sourceMap.values()].sort((a, b) => b.do - a.do || b.spk - a.spk || a.label.localeCompare(b.label, 'id'));
 
-    // 11. Grafik Kumulatif Harian (SPK berdasar TGL valid; DO HANYA berdasar TGL_DO eksplisit)
-    const dailySpk = new Array(daysInSelectedMonth).fill(0);
-    const dailyDo = new Array(daysInSelectedMonth).fill(0);
-    let validSpkDateCount = 0;
-    let validDoDateCount = 0;
+    // 11. Grafik Kumulatif (Harian untuk 1 bulan; Bulanan untuk Q1-Q4/Semester/Semua Bulan; Tahunan untuk Semua Tahun)
+    let cumulative;
+    if (isSinglePeriod) {
+      const dailySpk = new Array(daysInSelectedMonth).fill(0);
+      const dailyDo = new Array(daysInSelectedMonth).fill(0);
+      let validSpkDateCount = 0;
+      let validDoDateCount = 0;
 
-    spkRows.forEach(row => {
-      const d = parseSpkDate(row);
-      if (d && d.year === selectedYearNum && d.month === selectedMonthNum && d.day >= 1 && d.day <= daysInSelectedMonth) {
-        dailySpk[d.day - 1]++;
-        validSpkDateCount++;
-      }
-    });
-    doRows.forEach(row => {
-      const d = parseDoDate(row);
-      if (d && d.year === selectedYearNum && d.month === selectedMonthNum && d.day >= 1 && d.day <= daysInSelectedMonth) {
-        dailyDo[d.day - 1]++;
-        validDoDateCount++;
-      }
-    });
+      spkRows.forEach(row => {
+        const d = parseSpkDate(row);
+        if (d && d.year === selectedYearNum && d.month === selectedMonthNum && d.day >= 1 && d.day <= daysInSelectedMonth) {
+          dailySpk[d.day - 1]++;
+          validSpkDateCount++;
+        }
+      });
+      doRows.forEach(row => {
+        const d = parseDoDate(row);
+        if (d && d.year === selectedYearNum && d.month === selectedMonthNum && d.day >= 1 && d.day <= daysInSelectedMonth) {
+          dailyDo[d.day - 1]++;
+          validDoDateCount++;
+        }
+      });
 
-    const cumSpk = [];
-    const cumDo = [];
-    const cumTargetDo = [];
-    let runSpk = 0;
-    let runDo = 0;
-    for (let i = 0; i < daysInSelectedMonth; i++) {
-      runSpk += dailySpk[i];
-      runDo += dailyDo[i];
-      cumSpk.push(runSpk);
-      cumDo.push(runDo);
-      cumTargetDo.push(totals.targetDo !== null ? Math.round((totals.targetDo * (i + 1) / daysInSelectedMonth) * 10) / 10 : null);
+      const cumSpk = [];
+      const cumDo = [];
+      const cumTargetDo = [];
+      let runSpk = 0;
+      let runDo = 0;
+      for (let i = 0; i < daysInSelectedMonth; i++) {
+        runSpk += dailySpk[i];
+        runDo += dailyDo[i];
+        cumSpk.push(runSpk);
+        cumDo.push(runDo);
+        cumTargetDo.push(totals.targetDo !== null ? Math.round((totals.targetDo * (i + 1) / daysInSelectedMonth) * 10) / 10 : null);
+      }
+
+      cumulative = {
+        mode: 'daily',
+        days: Array.from({ length: daysInSelectedMonth }, (_, i) => i + 1),
+        spk: cumSpk,
+        do: validDoDateCount > 0 ? cumDo : null,
+        targetDo: totals.targetDo !== null ? cumTargetDo : null,
+        hasValidSpkDates: validSpkDateCount > 0,
+        hasValidDoDates: validDoDateCount > 0,
+        validDoDateCount,
+        doDateNote: validDoDateCount === 0 && doRows.length > 0
+          ? 'Kurva kumulatif DO harian belum ditampilkan karena kolom TGL_DO belum tersedia/terisi (tanggal DO tidak diasumsikan sama dengan tanggal SPK).'
+          : ''
+      };
+    } else if (!periodSpec.isAllYears) {
+      // Multi-bulan dalam 1 tahun (Q1-Q4, Semester 1-2, Semua Bulan) -> kumulatif per bulan
+      const labels = periodSpec.months.map(m => shortMonth(MONTHS[m - 1]));
+      const mSpk = periodSpec.months.map(m => spkRows.filter(r => monthToNum(rowMonth(r)) === m).length);
+      const mDo = periodSpec.months.map(m => doRows.filter(r => monthToNum(rowMonth(r)) === m).length);
+      const cumSpk = [];
+      const cumDo = [];
+      let rs = 0;
+      let rd = 0;
+      for (let i = 0; i < periodSpec.months.length; i++) {
+        rs += mSpk[i];
+        rd += mDo[i];
+        cumSpk.push(rs);
+        cumDo.push(rd);
+      }
+      cumulative = {
+        mode: 'monthly',
+        days: labels,
+        spk: cumSpk,
+        do: cumDo,
+        targetDo: null,
+        hasValidSpkDates: spkRows.length > 0,
+        hasValidDoDates: doRows.length > 0,
+        validDoDateCount: doRows.length,
+        doDateNote: 'Menampilkan tren kumulatif bulanan untuk ' + periodSpec.label + '.'
+      };
+    } else {
+      // Semua Tahun -> kumulatif per tahun terverifikasi
+      const yearSet = [...new Set(rows.map(r => rowYear(r)).filter(Boolean))].sort();
+      const cumSpk = [];
+      const cumDo = [];
+      let rs = 0;
+      let rd = 0;
+      yearSet.forEach(yr => {
+        rs += spkRows.filter(r => rowYear(r) === yr).length;
+        rd += doRows.filter(r => rowYear(r) === yr).length;
+        cumSpk.push(rs);
+        cumDo.push(rd);
+      });
+      cumulative = {
+        mode: 'yearly',
+        days: yearSet,
+        spk: cumSpk,
+        do: cumDo,
+        targetDo: null,
+        hasValidSpkDates: spkRows.length > 0,
+        hasValidDoDates: doRows.length > 0,
+        validDoDateCount: doRows.length,
+        doDateNote: 'Menampilkan akumulasi lintas tahun terverifikasi (' + periodSpec.label + ').'
+      };
     }
 
-    const cumulative = {
-      days: Array.from({ length: daysInSelectedMonth }, (_, i) => i + 1),
-      spk: cumSpk,
-      do: validDoDateCount > 0 ? cumDo : null,
-      targetDo: totals.targetDo !== null ? cumTargetDo : null,
-      hasValidSpkDates: validSpkDateCount > 0,
-      hasValidDoDates: validDoDateCount > 0,
-      validDoDateCount,
-      doDateNote: validDoDateCount === 0 && doRows.length > 0
-        ? 'Kurva kumulatif DO harian belum ditampilkan karena kolom TGL_DO belum tersedia/terisi (tanggal DO tidak diasumsikan sama dengan tanggal SPK).'
-        : ''
-    };
+    // 12. Perbandingan N-2, N-1, N sesuai data terverifikasi (khusus filter 1 bulan)
+    let comparison;
+    if (isSinglePeriod) {
+      const pN2 = shiftPeriod(selectedYearNum, selectedMonthNum, -2);
+      const pN1 = shiftPeriod(selectedYearNum, selectedMonthNum, -1);
+      const sumN2 = summarizeSinglePeriod(allRows, salesLookup, pN2.year, pN2.month, filter.area, adv, cfg);
+      const sumN1 = summarizeSinglePeriod(allRows, salesLookup, pN1.year, pN1.month, filter.area, adv, cfg);
+      const sumN = {
+        year: periodSpec.yearKey,
+        month: periodSpec.monthKey,
+        label: shortMonth(periodSpec.monthKey) + ' ' + periodSpec.yearKey,
+        hasData: rows.length > 0,
+        spk: totals.spk,
+        do: totals.do,
+        pending: totals.pending,
+        valid: totals.valid,
+        cancel: totals.cancel,
+        os: totals.os,
+        mscp: pricing.mscp
+      };
 
-    // 12. Perbandingan N-2, N-1, N sesuai data terverifikasi
-    const pN2 = shiftPeriod(selectedYearNum, selectedMonthNum, -2);
-    const pN1 = shiftPeriod(selectedYearNum, selectedMonthNum, -1);
-    const sumN2 = summarizeSinglePeriod(allRows, salesLookup, pN2.year, pN2.month, filter.area, adv, cfg);
-    const sumN1 = summarizeSinglePeriod(allRows, salesLookup, pN1.year, pN1.month, filter.area, adv, cfg);
-    const sumN = {
-      year: String(filter.year),
-      month: filter.month,
-      label: shortMonth(filter.month) + ' ' + filter.year,
-      hasData: rows.length > 0,
-      spk: totals.spk,
-      do: totals.do,
-      pending: totals.pending,
-      valid: totals.valid,
-      cancel: totals.cancel,
-      os: totals.os,
-      mscp: pricing.mscp
-    };
-
-    const pctChange = (curr, prev) => (prev > 0 ? ((curr - prev) / prev) * 100 : null);
-    const comparison = {
-      periods: [sumN2, sumN1, sumN],
-      prevLabel: sumN1.label,
-      hasPrevData: sumN1.hasData,
-      spkDeltaPct: sumN1.hasData ? pctChange(sumN.spk, sumN1.spk) : null,
-      doDeltaPct: sumN1.hasData ? pctChange(sumN.do, sumN1.do) : null,
-      osDeltaPct: sumN1.hasData ? pctChange(sumN.os, sumN1.os) : null,
-      mscpDeltaPp: (sumN1.hasData && sumN.mscp !== null && sumN1.mscp !== null) ? (sumN.mscp - sumN1.mscp) : null
-    };
+      const pctChange = (curr, prev) => (prev > 0 ? ((curr - prev) / prev) * 100 : null);
+      comparison = {
+        periods: [sumN2, sumN1, sumN],
+        prevLabel: sumN1.label,
+        hasPrevData: sumN1.hasData,
+        spkDeltaPct: sumN1.hasData ? pctChange(sumN.spk, sumN1.spk) : null,
+        doDeltaPct: sumN1.hasData ? pctChange(sumN.do, sumN1.do) : null,
+        osDeltaPct: sumN1.hasData ? pctChange(sumN.os, sumN1.os) : null,
+        mscpDeltaPp: (sumN1.hasData && sumN.mscp !== null && sumN1.mscp !== null) ? (sumN.mscp - sumN1.mscp) : null
+      };
+    } else {
+      comparison = {
+        periods: [],
+        prevLabel: '',
+        hasPrevData: false,
+        spkDeltaPct: null,
+        doDeltaPct: null,
+        osDeltaPct: null,
+        mscpDeltaPp: null
+      };
+    }
 
     // 13. Smart Insight Deterministik (menghitung transaksi UNIK berdasarkan ID_SPK — tidak double-count)
     const uniqueFollowUpIds = new Set();
@@ -907,6 +1032,7 @@
       comparison,
       insights,
       marketSummary,
+      periodSpec,
       logs: extra.logs || null,
       filter
     };
@@ -937,6 +1063,8 @@
     monthToNum,
     shiftPeriod,
     comparePeriod,
+    PERIOD_PRESETS,
+    resolvePeriodSpec,
     rowYear,
     rowMonth,
     parseDateParts,

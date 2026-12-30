@@ -202,5 +202,43 @@ test('10. Smart Insight menghitung transaksi UNIK (ID_SPK) & Market Polreg anti 
   assert.strictEqual(res.marketSummary.detailRows.length, 2);
 });
 
+test('11. Filter periode Semua Bulan, Semester 1/2, Q1–Q4, dan Semua Tahun berjalan akurat', () => {
+  // Q4 2026 = Okt + Nov + Des 2026 -> Des (5 SPK, 3 DO) + Nov (1 DO) = 6 SPK Resmi, 4 DO
+  const resQ4 = analytics.calculateDashboard(
+    SAMPLE_ROWS,
+    SAMPLE_SALES,
+    { month: 'Q4', year: '2026', area: 'ALL' },
+    undefined,
+    { referenceDate: '2026-12-30' }
+  );
+  assert.strictEqual(resQ4.totals.spk, 6);
+  assert.strictEqual(resQ4.totals.do, 4);
+  assert.strictEqual(resQ4.cumulative.mode, 'monthly');
+  assert.strictEqual(resQ4.cumulative.days.length, 3);
+
+  // Semester 1 2026 (Jan-Jun) -> 0 transaksi pada data sampel
+  const resSem1 = analytics.calculateDashboard(
+    SAMPLE_ROWS,
+    SAMPLE_SALES,
+    { month: 'SEM1', year: '2026', area: 'ALL' },
+    undefined,
+    { referenceDate: '2026-12-30' }
+  );
+  assert.strictEqual(resSem1.totals.spk, 0);
+
+  // Semua Bulan + Semua Tahun -> mencakup 2025 (id 10 VALID) + 2026 (6 SPK) = 7 SPK Resmi (id 11 tanpa tahun tetap dikecualikan!)
+  const resAll = analytics.calculateDashboard(
+    SAMPLE_ROWS,
+    SAMPLE_SALES,
+    { month: 'ALL', year: 'ALL', area: 'ALL' },
+    undefined,
+    { referenceDate: '2026-12-30' }
+  );
+  assert.strictEqual(resAll.totals.spk, 7);
+  assert.strictEqual(resAll.totals.do, 4);
+  assert.strictEqual(resAll.unverifiedYearRows.length, 1);
+  assert.strictEqual(resAll.cumulative.mode, 'yearly');
+});
+
 console.log('\nHasil: ' + passed + ' PASS, ' + failed + ' FAIL\n');
 if (failed > 0) process.exit(1);

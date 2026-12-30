@@ -38,6 +38,8 @@
     readMasterResponse,
     periodDefaults,
     prettyMonth,
+    PERIOD_PRESETS,
+    resolvePeriodSpec,
     rowYear,
     salesOf,
     customerOf,
@@ -108,10 +110,14 @@
     select.replaceChildren();
     if (placeholder) select.append(new Option(placeholder, ''));
     options.forEach(option => {
-      const label =
-        select.id === 'filterMonth'
-          ? prettyMonth(option)
-          : (option === 'ALL' ? (select.id === 'filterArea' ? 'Semua Area' : 'Semua') : option);
+      let label = option;
+      if (select.id === 'filterMonth') {
+        label = PERIOD_PRESETS[option] ? PERIOD_PRESETS[option].label : prettyMonth(option);
+      } else if (select.id === 'filterYear') {
+        label = option === 'ALL' ? 'Semua Tahun' : option;
+      } else if (option === 'ALL') {
+        label = select.id === 'filterArea' ? 'Semua Area' : 'Semua';
+      }
       select.append(new Option(label, option));
     });
     const match = options.find(option => nameKey(option) === nameKey(selected));
@@ -191,15 +197,20 @@
       };
     }
 
-    const monthNum = MONTHS.indexOf(month) + 1;
-    // Ambil seluruh SPK untuk mendukung N-2/N-1/N & carry-over O/S + dashboard metadata (logs, targets, config)
+    const spec = resolvePeriodSpec(month, year);
+    const isSingle = spec.isSingleMonth && !spec.isAllYears;
+    const monthNum = isSingle ? spec.months[0] : 0;
+
+    // Ambil seluruh SPK untuk mendukung N-2/N-1/N, Q1-Q4, Semester 1-2, Semua Bulan/Tahun & carry-over O/S
     const [allSpkRes, dashRes] = await Promise.all([
       gasRequest('getSpk', { branch: state.branch, timeoutMs: 28000 }).catch(() => null),
-      gasRequest('getDashboard', {
-        branch: state.branch,
-        query: { tahun: year, bulan: monthNum, area: area || 'ALL' },
-        timeoutMs: 28000
-      }).catch(() => null)
+      isSingle
+        ? gasRequest('getDashboard', {
+          branch: state.branch,
+          query: { tahun: year, bulan: monthNum, area: area || 'ALL' },
+          timeoutMs: 28000
+        }).catch(() => null)
+        : Promise.resolve(null)
     ]);
 
     const rows = (allSpkRes && Array.isArray(allSpkRes.rows))
@@ -730,8 +741,10 @@
   function init() {
     restoreUiPreferences();
     const defaults = periodDefaults();
-    fillSelect($('filterMonth'), MONTHS, defaults.month);
-    fillSelect($('filterYear'), YEARS, defaults.year);
+    const periodOptions = ['ALL', 'SEM1', 'SEM2', 'Q1', 'Q2', 'Q3', 'Q4', ...MONTHS];
+    const yearOptions = ['ALL', ...YEARS];
+    fillSelect($('filterMonth'), periodOptions, defaults.month);
+    fillSelect($('filterYear'), yearOptions, defaults.year);
     syncAdvancedFilterOptions(null);
     bindEvents();
     logsUI.init();
