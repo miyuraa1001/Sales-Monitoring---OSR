@@ -661,6 +661,7 @@
 
     function renderPricing(data) {
       const p = data.pricing;
+      const unitWord = p.basis === 'DO' ? 'DO' : 'SPK';
       const breakdown = [
         { label: 'ACC', count: p.acc, color: '#B91C1C' },
         { label: 'Non-ACC (kredit)', count: p.nonacc, color: '#94A3B8' },
@@ -676,7 +677,7 @@
           const segment = node('span');
           segment.style.width = (item.count / p.known) * 100 + '%';
           segment.style.background = item.color;
-          segment.title = item.label + ': ' + fmt(item.count) + ' SPK';
+          segment.title = item.label + ': ' + fmt(item.count) + ' ' + unitWord;
           segment.style.color = item.label === 'Cash' ? '#334155' : '#FFFFFF';
           if (item.count / p.known >= 0.09) segment.textContent = fmt(item.count);
           bar.append(segment);
@@ -686,15 +687,15 @@
         const dot = node('span', 'legend-dot');
         dot.style.background = item.color;
         label.append(dot, document.createTextNode(item.label));
-        row.append(label, node('span', 'num', fmt(item.count) + ' SPK'), node('span', 'muted', '(' + pct(ratio(item.count, p.known)) + ')'));
+        row.append(label, node('span', 'num', fmt(item.count) + ' ' + unitWord), node('span', 'muted', '(' + pct(ratio(item.count, p.known)) + ')'));
         list.append(row);
       });
 
       bar.setAttribute('aria-label', breakdown.map(item => item.label + ': ' + item.count).join(', '));
       text(
         'pricingNote',
-        'MSCP ACC = ' + fmt(p.acc) + ' ACC / ' + fmt(p.credit) + ' kredit = ' + pct(p.mscp) + '. ' +
-        (p.unknown ? fmt(p.unknown) + ' SPK tanpa leasing terisi dikecualikan dari proporsi.' : 'Proporsi berdasarkan ' + fmt(p.known) + ' SPK dengan leasing terisi.')
+        'MSCP ACC = ' + fmt(p.acc) + ' ACC / ' + fmt(p.credit) + ' kredit (' + unitWord + ') = ' + pct(p.mscp) + '. ' +
+        (p.unknown ? fmt(p.unknown) + ' ' + unitWord + ' tanpa leasing terisi dikecualikan dari proporsi.' : 'Proporsi berdasarkan ' + fmt(p.known) + ' ' + unitWord + ' dengan leasing terisi.')
       );
     }
 
@@ -778,13 +779,16 @@
         return;
       }
 
-      const data = calculateDashboard(state.rows, state.salesList, filter);
+      const effectiveSales = (Array.isArray(state.dashboardSalesTargets) && state.dashboardSalesTargets.length > 0)
+        ? state.dashboardSalesTargets
+        : state.salesList;
+      const data = calculateDashboard(state.rows, effectiveSales, filter, state.dashboardConfig);
       state.lastData = data;
       const sync = state.lastSyncAt
         ? new Intl.DateTimeFormat('id-ID', { timeZone: 'Asia/Jakarta', hour: '2-digit', minute: '2-digit' }).format(state.lastSyncAt) + ' WIB'
         : '—';
       text('dataStatus', DEMO_MODE ? 'Data demo' : 'Diperbarui ' + sync);
-      text('periodCount', fmt(data.rows.length) + ' SPK · ' + fmt(data.activeSales.length) + ' sales');
+      text('periodCount', fmt(data.totals.spk) + ' SPK aktif · ' + fmt(data.activeSales.length) + ' sales');
 
       $('yearWarning').hidden = data.unknownYear === 0;
       text(

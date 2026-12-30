@@ -27,6 +27,7 @@
     STATUS_FIELDS,
     CREATE_FIELDS,
     EDIT_FIELDS,
+    nowJakarta,
     currentMonth,
     todayDDMM,
     statusValue,
@@ -404,6 +405,14 @@
     }
 
     payload.tgl = normalizeDateSPK(payload.tgl);
+    const upperKeys = ['sf', 'bulan', 'status', 'tipe', 'warna', 'leasing', 'leasing2', 'leasing3', 'proses', 'statusUnit', 'sumberProspek', 'cabang'];
+    upperKeys.forEach(k => {
+      if (Object.prototype.hasOwnProperty.call(payload, k) && payload[k]) {
+        payload[k] = String(payload[k]).trim().toUpperCase();
+      }
+    });
+    const yearMatch = /(?:^|\D)(20\d{2})(?:\D|$)/.exec(payload.tgl);
+    payload.tahun = yearMatch ? Number(yearMatch[1]) : Number(nowJakarta().year);
     state.creating = true;
     disableFields('create', CREATE_FIELDS, true);
     $('resetForm').disabled = true;
@@ -439,6 +448,11 @@
 
     const idSpk = state.selectedId;
     const payload = payloadFromForm($('updateForm'), EDIT_FIELDS);
+    ['status', 'leasing', 'proses', 'statusUnit'].forEach(k => {
+      if (Object.prototype.hasOwnProperty.call(payload, k) && payload[k]) {
+        payload[k] = String(payload[k]).trim().toUpperCase();
+      }
+    });
     if (!STATUSES.includes(payload.status)) {
       $('updateError').textContent = 'Pilih status SPK yang valid.';
       $('updateError').hidden = false;

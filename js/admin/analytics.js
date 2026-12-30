@@ -7,7 +7,7 @@
   'use strict';
 
   const App = (global.App = global.App || {});
-  const { MONTHS, YEARS, DROPDOWN_GROUPS, DEMO_MODE } = App.Config;
+  const { MONTHS, YEARS, DROPDOWN_GROUPS, DEMO_MODE, BUSINESS_RULES } = App.Config;
   const {
     textValue,
     upper,
@@ -93,7 +93,7 @@
     }).formatToParts(new Date());
     const year = parts.find(item => item.type === 'year').value;
     const month = MONTHS[Number(parts.find(item => item.type === 'month').value) - 1];
-    if (DEMO_MODE || !YEARS.includes(year)) return { month: 'JANUARI', year: '2027' };
+    if (DEMO_MODE || !YEARS.includes(year)) return { month: 'JANUARI', year: '2026' };
     return { month, year };
   }
 
@@ -189,16 +189,22 @@
     return [...groups.values()];
   }
 
-  function calculateDashboard(rawRows, salesList, filter) {
+  function calculateDashboard(rawRows, salesList, filter, rules = BUSINESS_RULES) {
+    const cfg = { ...BUSINESS_RULES, ...(rules || {}) };
+    const excludeSet = new Set((cfg.spkExcludeStatus || ['CANCEL']).map(s => upper(s)));
+    const doStatus = upper(cfg.doStatus || 'DO');
+    const pricingBasis = upper(cfg.pricingBasisStatus || 'DO');
+
     const salesLookup = new Map(salesList.map(sales => [nameKey(sales.nama), sales]));
     const monthRows = rawRows.filter(row => !rowMonth(row) || rowMonth(row) === filter.month);
     const unknownYear = monthRows.filter(row => !rowYear(row) && areaMatches(rowArea(row, salesLookup), filter.area)).length;
     const rows = monthRows.filter(row => (!rowYear(row) || rowYear(row) === filter.year) && areaMatches(rowArea(row, salesLookup), filter.area));
+    const spkRows = rows.filter(row => !excludeSet.has(statusOf(row)));
     const activeSales = salesList.filter(sales => areaMatches(sales.area, filter.area));
 
     const totals = {
-      spk: rows.length,
-      do: rows.filter(row => statusOf(row) === 'DO').length,
+      spk: spkRows.length,
+      do: rows.filter(row => statusOf(row) === doStatus).length,
       pending: rows.filter(row => statusOf(row) === 'PENDING').length,
       valid: rows.filter(row => statusOf(row) === 'VALID').length,
       cancel: rows.filter(row => statusOf(row) === 'CANCEL').length,
@@ -210,8 +216,11 @@
     totals.doAch = ratio(totals.do, totals.targetDo);
     totals.conversion = ratio(totals.do, totals.spk);
 
-    const pricing = { acc: 0, nonacc: 0, cash: 0, unknown: 0 };
-    rows.forEach(row => pricing[classifyLeasing(row)]++);
+    const pricingRows = pricingBasis === 'DO'
+      ? rows.filter(row => statusOf(row) === doStatus)
+      : spkRows;
+    const pricing = { acc: 0, nonacc: 0, cash: 0, unknown: 0, basis: pricingBasis };
+    pricingRows.forEach(row => pricing[classifyLeasing(row)]++);
     pricing.credit = pricing.acc + pricing.nonacc;
     pricing.known = pricing.credit + pricing.cash;
     pricing.mscp = ratio(pricing.acc, pricing.credit);
@@ -235,7 +244,7 @@
 
     const peopleMap = new Map();
     activeSales.forEach(sales => peopleMap.set(nameKey(sales.nama), { ...sales, spk: 0, do: 0, inMaster: true }));
-    rows.forEach(row => {
+    spkRows.forEach(row => {
       const name = salesOf(row) || 'Tidak terisi';
       const key = nameKey(name);
       if (!peopleMap.has(key)) {
@@ -252,7 +261,7 @@
       }
       const item = peopleMap.get(key);
       item.spk++;
-      if (statusOf(row) === 'DO') item.do++;
+      if (statusOf(row) === doStatus) item.do++;
     });
 
     const people = [...peopleMap.values()].map(item => ({
@@ -261,11 +270,11 @@
       risk: item.do === 0 || (item.targetDo > 0 && item.do / item.targetDo < 0.5)
     }));
 
-    const product = grouped(rows, typeOf).sort((a, b) => b.spk - a.spk || b.do - a.do || a.label.localeCompare(b.label, 'id'));
-    const sources = grouped(rows, sourceOf).sort((a, b) => b.do - a.do || b.spk - a.spk || a.label.localeCompare(b.label, 'id'));
+    const product = grouped(spkRows, typeOf).sort((a, b) => b.spk - a.spk || b.do - a.do || a.label.localeCompare(b.label, 'id'));
+    const sources = grouped(spkRows, sourceOf).sort((a, b) => b.do - a.do || b.spk - a.spk || a.label.localeCompare(b.label, 'id'));
     const zeroDo = people.filter(item => item.inMaster && item.do === 0);
 
-    return { rows, unknownYear, totals, pricing, radar, people, product, sources, zeroDo, activeSales, filter };
+    return { rows, spkRows, pricingRows, unknownYear, totals, pricing, radar, people, product, sources, zeroDo, activeSales, filter };
   }
 
   function sortPeople(list, sort) {

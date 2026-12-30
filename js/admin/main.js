@@ -61,6 +61,8 @@
     rowsReady: false,
     rows: [],
     rowsError: '',
+    dashboardSalesTargets: null,
+    dashboardConfig: null,
     requestId: 0,
     selectedMonth: '',
     masterError: '',
@@ -138,11 +140,37 @@
     return gasRequest('getMaster');
   }
 
-  async function getSpkData(month) {
-    if (DEMO_MODE) return clone(DEMO_ROWS.filter(row => rowMonth(row) === month));
-    const data = await gasRequest('getSpk', { query: { bulan: month } });
+  async function getDashboardOrSpkData(month, year, area) {
+    if (DEMO_MODE) {
+      return {
+        rows: clone(DEMO_ROWS.filter(row => rowMonth(row) === month)),
+        salesTargets: null,
+        config: null
+      };
+    }
+    const monthNum = MONTHS.indexOf(month) + 1;
+    try {
+      const dash = await gasRequest('getDashboard', {
+        query: { tahun: year, bulan: monthNum, area: area || 'ALL' },
+        timeoutMs: 28000
+      });
+      if (Array.isArray(dash.rows)) {
+        return {
+          rows: dash.rows.filter(row => row && typeof row === 'object' && !Array.isArray(row)),
+          salesTargets: Array.isArray(dash.salesTargets) ? dash.salesTargets : null,
+          config: dash.config || null
+        };
+      }
+    } catch (_) {
+      // Fallback ke getSpk apabila Code.gs versi lama masih terdeploy
+    }
+    const data = await gasRequest('getSpk', { query: { bulan: month, tahun: year } });
     if (!Array.isArray(data.rows)) throw new Error('rows pada respons getSpk bukan daftar.');
-    return data.rows.filter(row => row && typeof row === 'object' && !Array.isArray(row));
+    return {
+      rows: data.rows.filter(row => row && typeof row === 'object' && !Array.isArray(row)),
+      salesTargets: null,
+      config: null
+    };
   }
 
   async function saveMasterData(salesList, dropdowns) {
@@ -165,6 +193,10 @@
   }
 
   const dashboardUI = App.AdminDashboard.create(state);
+  const logsUI = App.AdminLogs.create(state, {
+    toast,
+    refreshDashboard: notify => loadRows(notify)
+  });
   const masterUI = App.AdminMaster.create(state, {
     fillSelect,
     showEmpty: dashboardUI.showEmpty,
@@ -205,7 +237,7 @@
           'Mode demo.',
           state.demoStorageFailed
             ? 'Data merupakan contoh. Penyimpanan browser tidak tersedia; perubahan master bertahan selama halaman terbuka.'
-            : '12 transaksi contoh Januari 2027. Perubahan master tersimpan di browser ini; database Google Sheets tidak diubah.'
+            : '12 transaksi contoh Januari 2026. Perubahan master & log tersimpan di browser ini; database Google Sheets tidak diubah.'
         );
       } else {
         $('connectionBanner').hidden = true;
@@ -233,6 +265,8 @@
 
   async function loadRows() {
     const month = $('filterMonth').value;
+    const year = $('filterYear').value;
+    const area = $('filterArea').value;
     const ticket = ++state.requestId;
     state.rowsLoading = true;
     state.rowsReady = false;
@@ -240,14 +274,18 @@
     state.radarExpanded = false;
     state.radarFilter = 'all';
     state.rows = [];
+    state.dashboardSalesTargets = null;
+    state.dashboardConfig = null;
     $('refreshButton').disabled = true;
     if (!state.refreshing) setButtonLoading($('refreshButton'), true, 'Refresh', 'Memuat…', 'refresh-cw');
     dashboardUI.renderDashboard();
 
     try {
-      const rows = await getSpkData(month);
+      const payload = await getDashboardOrSpkData(month, year, area);
       if (ticket !== state.requestId) return false;
-      state.rows = rows;
+      state.rows = payload.rows;
+      state.dashboardSalesTargets = payload.salesTargets;
+      state.dashboardConfig = payload.config;
       state.selectedMonth = month;
       state.rowsReady = true;
       state.lastSyncAt = new Date();
@@ -288,20 +326,26 @@
   }
 
   function switchTab(tab, moveFocus = false) {
-    if (!['dashboard', 'master'].includes(tab)) return;
+    const tabs = ['dashboard', 'logs', 'master'];
+    if (!tabs.includes(tab)) return;
     state.tab = tab;
-    const isDashboard = tab === 'dashboard';
-    $('tabDashboard').setAttribute('aria-selected', String(isDashboard));
-    $('tabMaster').setAttribute('aria-selected', String(!isDashboard));
-    $('tabDashboard').tabIndex = isDashboard ? 0 : -1;
-    $('tabMaster').tabIndex = isDashboard ? -1 : 0;
-    $('panelDashboard').hidden = !isDashboard;
-    $('panelMaster').hidden = isDashboard;
+    const map = {
+      dashboard: { btn: 'tabDashboard', panel: 'panelDashboard' },
+      logs: { btn: 'tabLogs', panel: 'panelLogs' },
+      master: { btn: 'tabMaster', panel: 'panelMaster' }
+    };
+    tabs.forEach(key => {
+      const active = key === tab;
+      $(map[key].btn).setAttribute('aria-selected', String(active));
+      $(map[key].btn).tabIndex = active ? 0 : -1;
+      $(map[key].panel).hidden = !active;
+    });
     if ($('connectionBanner').dataset.kind === 'demo') {
-      $('connectionBanner').hidden = isDashboard && !state.demoStorageFailed;
+      $('connectionBanner').hidden = tab === 'dashboard' && !state.demoStorageFailed;
     }
-    if (moveFocus) $(isDashboard ? 'tabDashboard' : 'tabMaster').focus();
-    if (isDashboard) dashboardUI.renderDashboard();
+    if (moveFocus) $(map[tab].btn).focus();
+    if (tab === 'dashboard') dashboardUI.renderDashboard();
+    else if (tab === 'logs') logsUI.ensureLoaded();
     else masterUI.renderMaster();
   }
 
@@ -360,9 +404,8 @@
   }
 
   function createDemoExport(mode, period, keepSpk) {
-    const filter = mode === 'monitoring'
-      ? { month: period.split(' ')[0], year: period.split(' ')[1], area: 'ALL' }
-      : { month: 'JANUARI', year: '2027', area: 'ALL' };
+    const parts = String(period || 'JANUARI 2026').split(' ');
+    const filter = { month: parts[0] || 'JANUARI', year: parts[1] || '2026', area: 'ALL' };
     const data = calculateDashboard(DEMO_ROWS, state.salesList, filter);
 
     let sheets;
@@ -399,7 +442,7 @@
     return { ok: true, filename, base64: base64Encode(buildXlsx(sheets)) };
   }
 
-  async function downloadExcel(mode, bulan, keepSpk, btn) {
+  async function downloadExcel(mode, filter, keepSpk, btn) {
     if (!['monitoring', 'osr'].includes(mode) || state.exporting.has(mode)) return;
     if (!state.masterReady) {
       toast('error', 'Data belum tersedia', 'Muat master sebelum mengekspor.');
@@ -409,11 +452,19 @@
     const idle = mode === 'monitoring' ? 'Download Monitoring' : 'Download OSR';
     setButtonLoading(btn, true, idle, 'Menyiapkan Excel...', 'download');
 
+    const monthName = filter.month;
+    const monthNum = MONTHS.indexOf(monthName) + 1;
+    const yearNum = Number(filter.year);
+    const periodLabel = monthName + ' ' + yearNum;
+
     try {
       await new Promise(resolve => global.setTimeout(resolve, DEMO_MODE ? 140 : 0));
       const response = DEMO_MODE
-        ? createDemoExport(mode, bulan, Boolean(keepSpk))
-        : await gasRequest('exportExcel', { query: { mode, bulan, keepSpk: Boolean(keepSpk) }, timeoutMs: 90000 });
+        ? createDemoExport(mode, periodLabel, Boolean(keepSpk))
+        : await gasRequest('exportExcel', {
+          query: { mode, tahun: yearNum, bulan: monthNum, keepSpk: Boolean(keepSpk) },
+          timeoutMs: 90000
+        });
       if (!response.filename || !response.base64) {
         throw new Error('Respons exportExcel tidak memuat filename dan base64.');
       }
@@ -435,27 +486,28 @@
 
   function bindEvents() {
     $('tabDashboard').addEventListener('click', () => switchTab('dashboard'));
+    $('tabLogs').addEventListener('click', () => switchTab('logs'));
     $('tabMaster').addEventListener('click', () => switchTab('master'));
-    [$('tabDashboard'), $('tabMaster')].forEach(tab => {
+    const tabOrder = ['dashboard', 'logs', 'master'];
+    [$('tabDashboard'), $('tabLogs'), $('tabMaster')].forEach(tab => {
       tab.addEventListener('keydown', event => {
         if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
         event.preventDefault();
-        const next = event.key === 'Home' ? 'dashboard' : event.key === 'End' ? 'master' : state.tab === 'dashboard' ? 'master' : 'dashboard';
+        const idx = tabOrder.indexOf(state.tab);
+        const next = event.key === 'Home'
+          ? 'dashboard'
+          : event.key === 'End'
+            ? 'master'
+            : event.key === 'ArrowRight'
+              ? tabOrder[(idx + 1) % tabOrder.length]
+              : tabOrder[(idx - 1 + tabOrder.length) % tabOrder.length];
         switchTab(next, true);
       });
     });
 
     $('filterMonth').addEventListener('change', loadRows);
-    $('filterYear').addEventListener('change', () => {
-      state.radarExpanded = false;
-      state.radarFilter = 'all';
-      dashboardUI.renderDashboard();
-    });
-    $('filterArea').addEventListener('change', () => {
-      state.radarExpanded = false;
-      state.radarFilter = 'all';
-      dashboardUI.renderDashboard();
-    });
+    $('filterYear').addEventListener('change', loadRows);
+    $('filterArea').addEventListener('change', loadRows);
     $('refreshButton').addEventListener('click', () => refreshAll());
     $('retryConnection').addEventListener('click', () => refreshAll());
 
@@ -470,7 +522,9 @@
     });
 
     $('kpiSpkButton').addEventListener('click', event => {
-      if (state.lastData) dashboardUI.openTransactionList('Total SPK', state.lastData.rows, null, event.currentTarget);
+      if (state.lastData) {
+        dashboardUI.openTransactionList('Total SPK (Aktif, non-CANCEL)', state.lastData.spkRows || state.lastData.rows, null, event.currentTarget);
+      }
     });
     $('kpiDoButton').addEventListener('click', event => {
       if (state.lastData) {
@@ -485,9 +539,10 @@
     $('kpiMscpButton').addEventListener('click', event => {
       if (state.lastData) {
         const p = state.lastData.pricing;
+        const baseRows = state.lastData.pricingRows || state.lastData.rows;
         dashboardUI.openTransactionList(
-          'Transaksi kredit ACC & non-ACC',
-          state.lastData.rows.filter(row => ['acc', 'nonacc'].includes(classifyLeasing(row))),
+          'Transaksi kredit ACC & non-ACC (' + (p.basis || 'DO') + ')',
+          baseRows.filter(row => ['acc', 'nonacc'].includes(classifyLeasing(row))),
           fmt(p.acc) + ' ACC · ' + fmt(p.nonacc) + ' non-ACC · MSCP ' + pct(p.mscp),
           event.currentTarget
         );
@@ -521,10 +576,11 @@
     });
 
     $('downloadMonitoring').addEventListener('click', event => {
-      const filter = dashboardUI.currentFilter();
-      downloadExcel('monitoring', filter.month + ' ' + filter.year, $('keepSpk').checked, event.currentTarget);
+      downloadExcel('monitoring', dashboardUI.currentFilter(), $('keepSpk').checked, event.currentTarget);
     });
-    $('downloadOsr').addEventListener('click', event => downloadExcel('osr', '', false, event.currentTarget));
+    $('downloadOsr').addEventListener('click', event => {
+      downloadExcel('osr', dashboardUI.currentFilter(), $('keepSpk').checked, event.currentTarget);
+    });
 
     $('searchSales').addEventListener('input', masterUI.renderSalesEditor);
     $('addSalesBtn').addEventListener('click', masterUI.openSalesModal);
@@ -555,6 +611,7 @@
     fillSelect($('filterYear'), YEARS, defaults.year);
     fillSelect($('filterArea'), AREAS, 'ALL');
     bindEvents();
+    logsUI.init();
     masterUI.renderMaster();
     refreshIcons();
     global.addEventListener('load', () => {

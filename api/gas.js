@@ -9,8 +9,8 @@
  *   - API_SECRET : Secret key acak yang sama dengan Script Property `API_SECRET` di Apps Script
  */
 
-const ALLOWED_GET_ACTIONS = new Set(['getMaster', 'getSpk', 'exportExcel']);
-const ALLOWED_POST_ACTIONS = new Set(['createSpk', 'updateSpk', 'saveMaster']);
+const ALLOWED_GET_ACTIONS = new Set(['getMaster', 'getSpk', 'getDashboard', 'getLogs', 'exportExcel']);
+const ALLOWED_POST_ACTIONS = new Set(['createSpk', 'updateSpk', 'saveMaster', 'saveLog', 'initNewPeriod']);
 
 module.exports = async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store');

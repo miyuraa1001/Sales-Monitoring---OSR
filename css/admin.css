@@ -444,3 +444,31 @@ button.drawer-list-row:hover { background: #F8FAFC; color: var(--accent); }
     to { transform: translateX(0); opacity: 1; }
   }
 }
+
+/* ==========================================================================
+   Monthly Logs Panel (5 Log_* Sheets & Rollover)
+   ========================================================================== */
+
+.logs-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.logs-period-pickers { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.logs-period-pickers .field-control { min-height: 36px; width: auto; min-width: 110px; background: #FFFFFF; border-color: #CBD5E1; }
+.subtab-list { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; padding: 4px; background: #FFFFFF; border: 1px solid #CBD5E1; border-radius: 8px; }
+.subtab-btn { border: 1px solid transparent; background: transparent; color: #334155; font-size: 12px; font-weight: 600; padding: 7px 12px; border-radius: 6px; min-height: 34px; cursor: pointer; transition: background .14s ease, color .14s ease; }
+.subtab-btn:hover { background: #F1F5F9; }
+.subtab-btn[aria-pressed="true"] { background: var(--accent); color: #FFFFFF; border-color: var(--accent); }
+.logs-content .card-head { border-bottom: 1px solid var(--border); padding-bottom: 14px; }
+.log-card-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.log-table { min-width: 760px; }
+.log-table-wide { min-width: 1080px; }
+.log-table tbody td { padding: 7px 8px; vertical-align: middle; }
+.log-table .field-control { min-height: 34px; padding: 5px 8px; font-size: 12px; }
+.log-num-input { text-align: right; min-width: 68px; max-width: 96px; font-variant-numeric: tabular-nums; }
+.log-key-cell { font-weight: 650; color: var(--text); white-space: nowrap; }
+.log-special-row { background: #F8FAFC; }
+.log-form-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+.log-form-grid .field-wide { grid-column: 1 / -1; }
+.log-meta { font-size: 11px; color: var(--muted); margin: 0; }
+
+@media (min-width: 768px) {
+  .log-form-grid { grid-template-columns: 220px minmax(0, 1fr); }
+}
