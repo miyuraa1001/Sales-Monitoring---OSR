@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="650" height="254" viewBox="0 0 650 254" fill="none" role="img" aria-labelledby="t d">
+  <title id="t">Ilustrasi dashboard SPK, DO dan OSR</title>
+  <desc id="d">Visual dekoratif menggunakan contoh grafik, bukan data penjualan aktual.</desc>
+  <style>
+  .chart-line { stroke-dasharray: 1; stroke-dashoffset: 0; animation: draw-line 1.7s cubic-bezier(.2,.65,.25,1) .2s both; }
+  .chart-area { animation: appear .9s ease .55s both; }
+  .chart-dots { animation: appear .55s ease 1.25s both; }
+  .bar { transform-box: fill-box; transform-origin: 50% 100%; animation: grow-bar .8s cubic-bezier(.2,.65,.25,1) both; }
+  .bar1 { animation-delay:.35s; } .bar2 { animation-delay:.46s; }
+  .bar3 { animation-delay:.57s; } .bar4 { animation-delay:.68s; }
+  .bar5 { animation-delay:.79s; } .bar6 { animation-delay:.9s; }
+  .metric { animation: metric-enter .65s cubic-bezier(.2,.65,.25,1) both; }
+  .metric2 { animation-delay:.12s; } .metric3 { animation-delay:.24s; }
+  @keyframes appear { from {opacity:0} to {opacity:1} }
+  @keyframes draw-line { from {stroke-dashoffset:1} to {stroke-dashoffset:0} }
+  @keyframes grow-bar { from {transform:scaleY(0);opacity:.35} to {transform:scaleY(1);opacity:1} }
+  @keyframes metric-enter { from {opacity:.35;transform:translateY(4px)} to {opacity:1;transform:translateY(0)} }
+  @media (prefers-reduced-motion: reduce) {
+    .chart-line,.chart-area,.chart-dots,.bar,.metric { animation:none !important; opacity:1; transform:none; stroke-dashoffset:0; }
+  }
+</style><defs>
+    <linearGradient id="tile" x1="0" y1="0" x2="180" y2="100" gradientUnits="userSpaceOnUse"><stop stop-color="#243246"/><stop offset="1" stop-color="#192538"/></linearGradient>
+    <linearGradient id="area" x1="0" y1="151" x2="0" y2="226" gradientUnits="userSpaceOnUse"><stop stop-color="#EF4444" stop-opacity=".32"/><stop offset="1" stop-color="#EF4444" stop-opacity="0"/></linearGradient>
+    <linearGradient id="bars" x1="0" y1="155" x2="0" y2="228" gradientUnits="userSpaceOnUse"><stop stop-color="#94A3B8"/><stop offset="1" stop-color="#46566E"/></linearGradient>
+    <linearGradient id="red" x1="0" y1="151" x2="0" y2="228" gradientUnits="userSpaceOnUse"><stop stop-color="#F05252"/><stop offset="1" stop-color="#B91C1C"/></linearGradient>
+  </defs>
+  <rect x=".75" y=".75" width="648.5" height="252.5" rx="21" fill="#142032" fill-opacity=".9" stroke="#91A3BC" stroke-opacity=".33" stroke-width="1.5"/>
+  <g fill="url(#tile)" stroke="#94A3B8" stroke-opacity=".23">
+    <rect class="metric" x="18" y="18" width="190" height="74" rx="12"/>
+    <rect class="metric metric2" x="230" y="18" width="190" height="74" rx="12"/>
+    <rect class="metric metric3" x="442" y="18" width="190" height="74" rx="12"/>
+  </g>
+  <g stroke="#F1F5F9" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M41 38h14l9 9v24H41z M55 38v10h9 M46 55h13M46 61h13" />
+    <g transform="translate(250 36)"><path d="m2 19 4-11h25l4 11M2 19h33v11H2zM6 30v4M31 30v4M7 24h5M25 24h5"/></g>
+    <g transform="translate(464 38)"><path d="m0 10 17-9 17 9-17 9zm0 9 17 9 17-9M0 28l17 9 17-9"/></g>
+  </g>
+  <g font-family="Inter, Arial, sans-serif" fill="#F8FAFC">
+    <g font-size="20" font-weight="700"><text x="82" y="46">SPK</text><text x="300" y="46">DO</text><text x="514" y="46">OSR</text></g>
+    <g font-size="12" font-weight="400" fill="#CBD5E1"><text x="82" y="67">Ilustrasi data</text><text x="300" y="67">Ilustrasi data</text><text x="514" y="67">Ilustrasi data</text></g>
+  </g>
+  <rect x="18" y="110" width="375" height="116" rx="12" fill="#1B283B" stroke="#94A3B8" stroke-opacity=".22"/>
+  <rect x="411" y="110" width="221" height="116" rx="12" fill="#1B283B" stroke="#94A3B8" stroke-opacity=".22"/>
+  <g stroke="#94A3B8" stroke-opacity=".13"><path d="M32 140h347M32 164h347M32 189h347M32 213h347M425 213h193"/></g>
+  <path class="chart-area" d="M35 210 72 192Q91 191 111 192T151 176Q168 172 185 178T226 162Q247 163 265 149T303 147T360 126V213H35Z" fill="url(#area)"/>
+  <path class="chart-line" pathLength="1" d="M35 210 72 192Q91 191 111 192T151 176Q168 172 185 178T226 162Q247 163 265 149T303 147T360 126" stroke="#F05252" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+  <g class="chart-dots" fill="#F8FAFC" stroke="#EF4444" stroke-width="1.5"><circle cx="72" cy="192" r="3.8"/><circle cx="151" cy="176" r="3.8"/><circle cx="226" cy="162" r="3.8"/><circle cx="265" cy="149" r="3.8"/><circle cx="303" cy="147" r="3.8"/><circle cx="360" cy="126" r="3.8"/></g>
+  <g fill="url(#bars)"><rect class="bar bar1" x="433" y="189" width="20" height="24" rx="3"/><rect class="bar bar2" x="465" y="176" width="20" height="37" rx="3"/><rect class="bar bar3" x="497" y="165" width="20" height="48" rx="3"/><rect class="bar bar4" x="529" y="152" width="20" height="61" rx="3"/><rect class="bar bar5" x="561" y="138" width="20" height="75" rx="3"/></g>
+  <rect class="bar bar6" x="593" y="128" width="20" height="85" rx="3" fill="url(#red)"/>
+  
+</svg>

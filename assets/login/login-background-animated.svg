@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="780" height="720" viewBox="0 0 780 720" fill="none">
+  <style>
+  .ambient-accent { animation: accent-breathe 8s ease-in-out infinite alternate; }
+  .ambient-line { animation: line-breathe 10s ease-in-out infinite alternate; }
+  @keyframes accent-breathe { from { opacity: .42; } to { opacity: .95; } }
+  @keyframes line-breathe { from { opacity: .64; } to { opacity: 1; } }
+  @media (prefers-reduced-motion: reduce) {
+    .ambient-accent,.ambient-line { animation: none !important; opacity: 1; }
+  }
+</style><defs>
+    <linearGradient id="bg" x1="40" y1="0" x2="770" y2="700" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#101C30"/><stop offset=".55" stop-color="#0F172A"/><stop offset="1" stop-color="#101A2B"/>
+    </linearGradient>
+    <linearGradient id="red" x1="260" y1="80" x2="780" y2="180" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#B91C1C" stop-opacity="0"/><stop offset="1" stop-color="#E3222B" stop-opacity=".72"/>
+    </linearGradient>
+    <linearGradient id="bottom" x1="0" y1="590" x2="340" y2="720" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#B91C1C" stop-opacity=".27"/><stop offset="1" stop-color="#B91C1C" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="arch" x1="500" y1="110" x2="780" y2="285" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#334155" stop-opacity=".03"/><stop offset="1" stop-color="#64748B" stop-opacity=".32"/>
+    </linearGradient>
+  </defs>
+  <path fill="url(#bg)" d="M0 0h780v720H0z"/>
+  <path fill="#B91C1C" d="M0 0h780v5H0z"/>
+  <!-- Abstract showroom architecture kept quiet behind text. -->
+  <g stroke-linecap="round" stroke-linejoin="round">
+    <path d="M500 147 780 57M500 147v19l280-50M500 166l280 38M555 177v86l225 47M555 177l225-42M604 168v105m52-114v125m53-135v145m53-155v167" stroke="#9AAAC0" stroke-opacity=".18" stroke-width="1.25"/>
+    <path d="M555 177 780 135v175l-225-47Z" fill="url(#arch)"/>
+    <path class="ambient-accent" d="m512 165 268-54v12Z" fill="url(#red)"/>
+    <path d="M567 184 780 151M567 254l213 46" stroke="#94A3B8" stroke-opacity=".11"/>
+    <path d="M0 616c106 53 183 87 341 104H0Z" fill="url(#bottom)"/>
+    <path d="M0 609c117 62 205 94 364 111" stroke="#64748B" stroke-opacity=".35" stroke-width="1.5"/>
+    <path class="ambient-line" d="M0 641c110 45 196 70 281 79" stroke="#B91C1C" stroke-opacity=".76" stroke-width="2"/>
+    <path d="M0 592c118 65 229 109 437 128" stroke="#64748B" stroke-opacity=".14"/>
+  </g>
+</svg>
