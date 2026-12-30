@@ -57,13 +57,17 @@
           <label class="field-label" for="loginNpkInput">NPK Anda</label>
           <input id="loginNpkInput" name="npk" type="text" inputmode="numeric" class="field-control" placeholder="Masukkan NPK Anda" required autofocus>
         </div>
+        <div class="field">
+          <label class="field-label" for="loginPinInput">PIN</label>
+          <input id="loginPinInput" name="pin" type="password" inputmode="numeric" autocomplete="current-password" class="field-control" placeholder="Masukkan PIN Anda" required>
+        </div>
         <button id="loginSubmitBtn" type="submit" class="btn btn-primary auth-submit">
           <i data-lucide="log-in" aria-hidden="true"></i>
           <span>Masuk</span>
         </button>
       </form>
       <p id="loginDemoHint" class="auth-demo-hint" hidden>
-        <strong>Mode Demo (Offline):</strong> Gunakan NPK <code>51171</code> untuk masuk sebagai Admin.
+        <strong>Mode Demo (Offline):</strong> NPK <code>51171</code> &middot; PIN <code>123456</code>.
       </p>
     </div>
   </section>
@@ -151,6 +155,10 @@
           <span class="topbar-brand-text">Sales Monitoring &amp; OSR</span>
         </div>
         <div class="topbar-right">
+          <div id="adminBranchSwitcher" class="branch-switcher" role="group" aria-label="Pilih cabang aktif" hidden>
+            <button type="button" class="branch-btn" data-branch="D660" aria-pressed="true"><span class="branch-dot" aria-hidden="true"></span><span>D660</span></button>
+            <button type="button" class="branch-btn" data-branch="D664" aria-pressed="false"><span class="branch-dot" aria-hidden="true"></span><span>D664</span></button>
+          </div>
           <span id="demoModeBadge" class="demo-pill" hidden>CONTOH DATA</span>
           <span id="dataStatus" class="sync-status" aria-live="polite">Memuat data…</span>
           <button id="refreshButton" type="button" class="icon-button topbar-refresh" aria-label="Refresh data" title="Muat ulang data">
@@ -211,6 +219,7 @@
                 <select id="filterStatusAdv" class="field-control">
                   <option value="ALL">Semua Status</option>
                   <option value="DO">DO</option>
+                  <option value="APPROVE">APPROVE</option>
                   <option value="VALID">VALID</option>
                   <option value="PENDING">PENDING</option>
                   <option value="CANCEL">CANCEL</option>
@@ -325,7 +334,7 @@
                   <span id="kpiPending" class="kpi-big">—</span>
                 </div>
                 <p class="kpi-sub">
-                  <strong id="kpiValidCount">—</strong> Valid &middot; <strong id="kpiPendingCount">—</strong> Pending
+                  <strong id="kpiValidCount">—</strong> Valid &middot; <strong id="kpiApproveCount">—</strong> Approve &middot; <strong id="kpiPendingCount">—</strong> Pending
                   <span id="kpiCarryOverNote"></span>
                 </p>
               </article>

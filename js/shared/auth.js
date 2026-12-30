@@ -60,14 +60,23 @@
     const roleRaw = upper(raw.role);
     const role = (roleRaw === 'ADMIN' || roleRaw === 'KACAB' || roleRaw === 'ADH') ? 'ADMIN' : 'SPV';
     const branch = resolveBranchCode(raw.branch || raw.cabang);
+    const token = textValue(raw.token);
+    const expiresAt = textValue(raw.expiresAt);
     if (!npk || !nama) return null;
+    // Cek masa berlaku sesi jika tersedia
+    if (expiresAt) {
+      const expMs = Date.parse(expiresAt);
+      if (Number.isFinite(expMs) && Date.now() > expMs) return null;
+    }
     return {
       npk,
       nama,
       cabang: upper(raw.cabang || branch),
       branch,
       role,
-      teamSf: upper(raw.teamSf || '')
+      teamSf: upper(raw.teamSf || ''),
+      token,
+      expiresAt
     };
   }
 
@@ -75,10 +84,25 @@
     try {
       const raw = localStorage.getItem(STORAGE_KEYS.authSession);
       if (!raw) return null;
-      return normalizeUser(JSON.parse(raw));
+      const parsed = normalizeUser(JSON.parse(raw));
+      if (!parsed) {
+        clearSession();
+        return null;
+      }
+      // Pada mode live, sesi wajib memiliki token bertanda tangan dari backend
+      if (!DEMO_MODE && !parsed.token) {
+        clearSession();
+        return null;
+      }
+      return parsed;
     } catch (_) {
       return null;
     }
+  }
+
+  function getSessionToken() {
+    const session = getSession();
+    return session && session.token ? session.token : '';
   }
 
   function saveSession(user) {
@@ -100,30 +124,42 @@
     }
   }
 
-  async function loginWithNpk(rawNpk) {
+  async function loginWithNpk(rawNpk, rawPin) {
     const npk = normalizeNpk(rawNpk);
+    const pin = textValue(rawPin);
     if (!npk) {
       throw new Error('Silakan masukkan NPK Anda terlebih dahulu.');
+    }
+    if (!pin) {
+      throw new Error('Silakan masukkan PIN Anda terlebih dahulu.');
     }
 
     if (DEMO_MODE) {
       const found = (DEMO_USERS || []).find(u => normalizeNpk(u.npk) === npk);
-      if (!found) {
-        throw new Error('NPK "' + npk + '" tidak ditemukan pada data demo.');
+      if (!found || textValue(found.pin || '123456') !== pin) {
+        throw new Error('NPK atau PIN tidak valid pada data demo (PIN demo: 123456).');
       }
-      return saveSession(found);
+      if (upper(found.statusAktif || 'AKTIF') !== 'AKTIF') {
+        throw new Error('Akun demo berstatus nonaktif.');
+      }
+      const exp = new Date(Date.now() + 12 * 3600 * 1000).toISOString();
+      return saveSession({ ...found, token: 'DEMO-TOKEN-' + npk, expiresAt: exp });
     }
 
     const res = await gasRequest('loginNpk', {
-      post: { action: 'loginNpk', npk },
+      post: { action: 'loginNpk', npk, pin },
       timeoutMs: 25000
     });
-    if (!res || !res.user) {
+    if (!res || !res.user || !res.token) {
       throw new Error('Respons login dari server tidak valid.');
     }
-    const user = saveSession(res.user);
+    const user = saveSession({
+      ...res.user,
+      token: res.token,
+      expiresAt: res.expiresAt || ''
+    });
     if (!user) {
-      throw new Error('Data akun tidak lengkap di Master_Data.');
+      throw new Error('Data akun tidak lengkap di Master_Users.');
     }
     return user;
   }
@@ -178,6 +214,7 @@
 
     const form = gateEl.querySelector('#loginForm');
     const npkInput = gateEl.querySelector('#loginNpkInput');
+    const pinInput = gateEl.querySelector('#loginPinInput');
     const submitBtn = gateEl.querySelector('#loginSubmitBtn');
     const errorBox = gateEl.querySelector('#loginError');
     const demoHint = gateEl.querySelector('#loginDemoHint');
@@ -220,6 +257,7 @@
         npkInput.value = '';
         global.setTimeout(() => npkInput.focus(), 30);
       }
+      if (pinInput) pinInput.value = '';
     }
 
     function enterApp(user) {
@@ -235,9 +273,8 @@
 
     let submitting = false;
 
-    if (npkInput) {
-      npkInput.addEventListener('input', clearError);
-    }
+    if (npkInput) npkInput.addEventListener('input', clearError);
+    if (pinInput) pinInput.addEventListener('input', clearError);
 
     if (form) {
       form.addEventListener('submit', async event => {
@@ -245,18 +282,25 @@
         if (submitting) return;
         clearError();
         const rawNpk = npkInput ? npkInput.value : '';
+        const rawPin = pinInput ? pinInput.value : '';
         if (!normalizeNpk(rawNpk)) {
           showError('Silakan masukkan NPK Anda terlebih dahulu.');
           if (npkInput) npkInput.focus();
           return;
         }
+        if (!textValue(rawPin)) {
+          showError('Silakan masukkan PIN Anda terlebih dahulu.');
+          if (pinInput) pinInput.focus();
+          return;
+        }
 
         submitting = true;
         if (npkInput) npkInput.disabled = true;
-        setButtonLoading(submitBtn, true, 'Masuk', 'Memverifikasi NPK…', 'log-in');
+        if (pinInput) pinInput.disabled = true;
+        setButtonLoading(submitBtn, true, 'Masuk', 'Memverifikasi…', 'log-in');
 
         try {
-          const user = await loginWithNpk(rawNpk);
+          const user = await loginWithNpk(rawNpk, rawPin);
           if (!isRoleAllowed(user)) {
             clearSession();
             showError(
@@ -268,12 +312,18 @@
           }
           enterApp(user);
         } catch (error) {
-          showError(error.message || 'Gagal memverifikasi NPK.');
-          if (npkInput) npkInput.focus();
+          showError(error.message || 'Gagal memverifikasi NPK & PIN.');
+          if (pinInput) {
+            pinInput.value = '';
+            pinInput.focus();
+          } else if (npkInput) {
+            npkInput.focus();
+          }
         } finally {
           submitting = false;
           if (npkInput) npkInput.disabled = false;
-          setButtonLoading(submitBtn, false, 'Masuk', 'Memverifikasi NPK…', 'log-in');
+          if (pinInput) pinInput.disabled = false;
+          setButtonLoading(submitBtn, false, 'Masuk', 'Memverifikasi…', 'log-in');
         }
       });
     }
@@ -301,6 +351,7 @@
     teamMatches,
     inferSpvTeam,
     getSession,
+    getSessionToken,
     saveSession,
     clearSession,
     loginWithNpk,

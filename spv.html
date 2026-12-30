@@ -79,13 +79,17 @@
           <label class="field-label" for="loginNpkInput">NPK Anda</label>
           <input id="loginNpkInput" name="npk" type="text" inputmode="numeric" class="field-control" placeholder="Masukkan NPK Anda" required autofocus>
         </div>
+        <div class="field">
+          <label class="field-label" for="loginPinInput">PIN</label>
+          <input id="loginPinInput" name="pin" type="password" inputmode="numeric" autocomplete="current-password" class="field-control" placeholder="Masukkan PIN Anda" required>
+        </div>
         <button id="loginSubmitBtn" type="submit" class="btn btn-primary auth-submit">
           <i data-lucide="log-in" aria-hidden="true"></i>
           <span>Masuk</span>
         </button>
       </form>
       <p id="loginDemoHint" class="auth-demo-hint" hidden>
-        <strong>Mode Demo (Offline):</strong> Gunakan NPK contoh <code>15728</code> / <code>53053</code> / <code>54390</code> (SPV) atau <code>51171</code> (Admin).
+        <strong>Mode Demo (Offline):</strong> NPK <code>15728</code> / <code>53053</code> (SPV) atau <code>51171</code> (Admin) &middot; PIN <code>123456</code>.
       </p>
     </div>
   </section>
@@ -174,6 +178,7 @@
             <button type="button" class="status-option" data-status-filter="" aria-pressed="true">All</button>
             <button type="button" class="status-option" data-status-filter="PENDING" aria-pressed="false">PENDING</button>
             <button type="button" class="status-option" data-status-filter="VALID" aria-pressed="false">VALID</button>
+            <button type="button" class="status-option" data-status-filter="APPROVE" aria-pressed="false">APPROVE</button>
             <button type="button" class="status-option" data-status-filter="DO" aria-pressed="false">DO</button>
           </div>
         </div>

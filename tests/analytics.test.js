@@ -34,7 +34,7 @@ const SAMPLE_ROWS = [
   { idSpk: '1', namaCustomer: 'Cust DO ACC', sales: 'ZAKIA', sf: 'TEAM BM', area: 'A.YANI', tipe: 'SIGRA', leasing: 'ACC', status: 'DO', proses: 'SELESAI', statusUnit: 'DELIVERED', sumberProspek: 'WALK IN', tgl: '02/12/2026', tglDo: '05/12/2026', bulan: 'DESEMBER', tahun: '2026' },
   { idSpk: '2', namaCustomer: 'Cust DO NonACC', sales: 'JOHAN', sf: 'TEAM BM', area: 'A.YANI', tipe: 'XENIA', leasing: 'ADIRA', status: 'DO', proses: 'SELESAI', statusUnit: 'DELIVERED', sumberProspek: 'FB ADS', tgl: '04/12/2026', tglDo: '09/12/2026', bulan: 'DESEMBER', tahun: '2026' },
   { idSpk: '3', namaCustomer: 'Cust DO Cash', sales: 'ANISA', sf: 'TEAM MUNASIR', area: 'NATAR', tipe: 'GM PU', leasing: 'CASH', status: 'DO', proses: 'SELESAI', statusUnit: 'DELIVERED', sumberProspek: 'DATABASE', tgl: '06/12/2026', tglDo: '10/12/2026', bulan: 'DESEMBER', tahun: '2026' },
-  { idSpk: '4', namaCustomer: 'Cust Ready DO', sales: 'ZAKIA', sf: 'TEAM BM', area: 'A.YANI', tipe: 'TERIOS', leasing: 'ACC', status: 'VALID', proses: 'APPROVE', statusUnit: 'READY STOCK', sumberProspek: 'WEB', tgl: '08/12/2026', bulan: 'DESEMBER', tahun: '2026' },
+  { idSpk: '4', namaCustomer: 'Cust Ready DO (STATUS APPROVE)', sales: 'ZAKIA', sf: 'TEAM BM', area: 'A.YANI', tipe: 'TERIOS', leasing: 'ACC', status: 'APPROVE', proses: '', statusUnit: 'READY', sumberProspek: 'WEB', tgl: '08/12/2026', bulan: 'DESEMBER', tahun: '2026' },
   { idSpk: '5', namaCustomer: 'Cust Pending Survey', sales: 'ANISA', sf: 'TEAM MUNASIR', area: 'NATAR', tipe: 'AYLA', leasing: 'ADIRA', status: 'PENDING', proses: 'SURVEY', statusUnit: 'READY STOCK', sumberProspek: 'WIRASWASTA', tgl: '10/12/2026', bulan: 'DESEMBER', tahun: '2026' },
   { idSpk: '6', namaCustomer: 'Cust Cancel', sales: 'RICKY', sf: 'TEAM MUNASIR', area: 'KALIANDA', tipe: 'ROCKY', leasing: 'ACC', status: 'CANCEL', proses: 'BATAL', statusUnit: 'READY STOCK', sumberProspek: 'RO', tgl: '12/12/2026', bulan: 'DESEMBER', tahun: '2026' },
   { idSpk: '7', namaCustomer: 'Cust Sumber NonStandar', sales: 'RICKY', sf: 'TEAM MUNASIR', area: 'KALIANDA', tipe: 'SIGRA', leasing: 'ACC', status: 'VALID', proses: 'SIAP DO', statusUnit: 'INDEN', sumberProspek: 'PNS', tgl: '14/12/2026', bulan: 'DESEMBER', tahun: '2026' },
@@ -52,7 +52,7 @@ const SAMPLE_ROWS = [
 
 console.log('\n=== Menjalankan Unit Tests Business Logic D660 ===');
 
-test('1. Total SPK Resmi HANYA menghitung VALID + DO (PENDING & CANCEL dikecualikan)', () => {
+test('1. Total SPK Resmi HANYA menghitung VALID + APPROVE + DO (PENDING & CANCEL dikecualikan)', () => {
   const res = analytics.calculateDashboard(
     SAMPLE_ROWS,
     SAMPLE_SALES,
@@ -60,9 +60,11 @@ test('1. Total SPK Resmi HANYA menghitung VALID + DO (PENDING & CANCEL dikecuali
     undefined,
     { referenceDate: '2026-12-30' }
   );
-  // Des 2026 terverifikasi: 3 DO + 2 VALID = 5 SPK resmi (1 PENDING, 1 CANCEL tidak masuk; 1 No-Year dikecualikan)
+  // Des 2026 terverifikasi: 3 DO + 1 APPROVE + 1 VALID = 5 SPK resmi (1 PENDING, 1 CANCEL tidak masuk; 1 No-Year dikecualikan)
   assert.strictEqual(res.totals.spk, 5);
   assert.strictEqual(res.totals.do, 3);
+  assert.strictEqual(res.totals.approve, 1);
+  assert.strictEqual(res.totals.valid, 1);
   assert.strictEqual(res.totals.pending, 1);
   assert.strictEqual(res.totals.cancel, 1);
 });
@@ -79,7 +81,7 @@ test('2. Baris bertahun tidak terverifikasi ditandai terpisah & TIDAK masuk tota
   assert.strictEqual(res.unverifiedYearRows[0].idSpk, '11');
 });
 
-test('3. Outstanding Aktif mencakup PENDING + VALID bulan berjalan & carry-over termasuk lintas tahun', () => {
+test('3. Outstanding Aktif mencakup PENDING + VALID + APPROVE bulan berjalan & carry-over lintas tahun', () => {
   const res = analytics.calculateDashboard(
     SAMPLE_ROWS,
     SAMPLE_SALES,
@@ -87,11 +89,12 @@ test('3. Outstanding Aktif mencakup PENDING + VALID bulan berjalan & carry-over 
     undefined,
     { referenceDate: '2026-12-30' }
   );
-  // Des 2026: id 4 (VALID), 5 (PENDING), 7 (VALID) = 3; Nov 2026: id 8 (PENDING) = 1; Des 2025: id 10 (VALID) = 1 => Total 5
+  // Des 2026: id 4 (APPROVE), 5 (PENDING), 7 (VALID) = 3; Nov 2026: id 8 (PENDING) = 1; Des 2025: id 10 (VALID) = 1 => Total 5
   assert.strictEqual(res.totals.os, 5);
   assert.strictEqual(res.radar.carryOver, 2);
   assert.strictEqual(res.radar.currentMonth, 3);
-  assert.strictEqual(res.radar.valid, 3);
+  assert.strictEqual(res.radar.approve, 1);
+  assert.strictEqual(res.radar.valid, 2);
   assert.strictEqual(res.radar.pending, 2);
 });
 
@@ -139,9 +142,9 @@ test('6. SUMBER PROSPEK non-standar (pekerjaan) masuk "PERLU VERIFIKASI" tanpa m
   assert.ok(unvBucket && unvBucket.spk === 1);
 });
 
-test('7. Prioritas VALID + APPROVE + READY, Aging > 14 hari, dan 4 kategori kendala resmi', () => {
+test('7. Prioritas (STATUS=APPROVE || PROSES=APPROVE) && READY, Aging > 14 hari, dan 4 kategori kendala resmi', () => {
   const res = analytics.calculateDashboard(SAMPLE_ROWS, SAMPLE_SALES, { month: 'DESEMBER', year: '2026', area: 'ALL' }, undefined, { referenceDate: '2026-12-30' });
-  // Ready-to-DO: id 4 (Des 2026) & id 10 (Des 2025) = 2
+  // Ready-to-DO: id 4 (STATUS=APPROVE + READY) & id 10 (STATUS=VALID + PROSES=APPROVE + READY STOCK) = 2
   assert.strictEqual(res.radar.readyToDo, 2);
   // Aging > 14 hari pada 30 Des 2026: id 4 (22h), id 5 (20h), id 7 (16h), id 8 (45h), id 10 (375h) = 5
   assert.strictEqual(res.radar.aged, 5);

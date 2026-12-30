@@ -35,8 +35,9 @@
   ];
   const DEMO_MODE = Boolean(Config.DEMO_MODE);
   const DEFAULT_RULES = {
-    spkIncludeStatus: ['VALID', 'DO'],
+    spkIncludeStatus: ['VALID', 'APPROVE', 'DO'],
     spkExcludeStatus: ['PENDING', 'CANCEL'],
+    outstandingStatuses: ['PENDING', 'VALID', 'APPROVE'],
     doStatus: 'DO',
     pricingBasisStatus: 'DO',
     mscpDenominator: 'CREDIT',
@@ -334,16 +335,17 @@
     const unit = upper(readValue(row, 'statusUnit', 'STATUS UNIT'));
     const stockText = unit + ' ' + process;
 
-    const isApproved = /\bAPPROV(?:E|ED)?\b|SIAP\s*DO|DISETUJUI|PO\s*TERBIT/.test(process);
+    const isApproved = st === 'APPROVE' || /\bAPPROV(?:E|ED)?\b|SIAP\s*DO|DISETUJUI|PO\s*TERBIT/.test(process);
     const isStockIssue =
       /INDEN[T]?|WAITING\s*(?:STOCK|UNIT|ALOKASI)|MENUNGGU\s*(?:UNIT|STOK|STOCK|ALOKASI)|KOSONG|BELUM\s*(?:READY|ALOKASI|TERSEDIA)|NOT\s*READY|STOK\s*HABIS/.test(stockText) &&
       !/INDEN\s*SELESAI/.test(stockText);
     const isUnitReady = !isStockIssue && /\bREADY(?:\s*STOCK)?\b|\bMATCHING\b|\bALOKASI\b/.test(unit);
     const isLeasingIssue =
+      st !== 'APPROVE' &&
       /SURVE[YI]|PENGAJUAN|ANALI[ZS]A|VERIFIKASI|WAITING\s*(?:ACC|APPROV|CREDIT)|MENUNGGU.*(?:APPROV|KREDIT|ACC|LEASING)|IN\s*PROCESS|PROSES\s*(?:LEASING|KREDIT)|^LEASING$|^IN\s*ACC$|DOKUMEN|PENDING\s*(?:ACC|APPROV|KREDIT)/.test(process) &&
       !/SURVE[YI]\s*(?:SELESAI|DONE|LULUS)|APPROVED|DITERIMA|DISETUJUI|SUDAH\s*ACC/.test(process);
 
-    const readyToDo = st === 'VALID' && isApproved && isUnitReady;
+    const readyToDo = (st === 'APPROVE' || (st === 'VALID' && isApproved)) && isUnitReady;
 
     let category = 'other';
     let label = 'Dokumen / Follow-up';
@@ -451,6 +453,7 @@
     const doRows = rows.filter(r => statusOf(r) === doStatus);
     const pendingRows = rows.filter(r => statusOf(r) === 'PENDING');
     const validRows = rows.filter(r => statusOf(r) === 'VALID');
+    const approveRows = rows.filter(r => statusOf(r) === 'APPROVE');
     const cancelRows = rows.filter(r => statusOf(r) === 'CANCEL');
 
     const pricingRows = pricingBasis === 'DO' ? doRows : spkRows;
@@ -468,8 +471,9 @@
       do: doRows.length,
       pending: pendingRows.length,
       valid: validRows.length,
+      approve: approveRows.length,
       cancel: cancelRows.length,
-      os: pendingRows.length + validRows.length,
+      os: pendingRows.length + validRows.length + approveRows.length,
       mscp
     };
   }
@@ -506,12 +510,14 @@
       return matchesAdvancedFilters(row, salesLookup, adv);
     });
 
-    // 3. SPK Resmi = HANYA VALID + DO (PENDING = pipeline/O/S; CANCEL = terpisah)
+    // 3. SPK Resmi = HANYA VALID + APPROVE + DO (PENDING = pipeline/O/S; CANCEL = terpisah)
     const spkRows = rows.filter(row => isOfficialSpkStatus(statusOf(row), cfg));
     const doRows = rows.filter(row => statusOf(row) === doStatus);
     const pendingRows = rows.filter(row => statusOf(row) === 'PENDING');
     const validRows = rows.filter(row => statusOf(row) === 'VALID');
+    const approveRows = rows.filter(row => statusOf(row) === 'APPROVE');
     const cancelRows = rows.filter(row => statusOf(row) === 'CANCEL');
+    const osStatusSet = new Set((cfg.outstandingStatuses || ['PENDING', 'VALID', 'APPROVE']).map(upper));
 
     // 4. Target dari Log_Sales_Bulanan / salesList (status: unset | partial | complete)
     const activeSales = salesList.filter(sales => {
@@ -547,7 +553,7 @@
     const outstandingItems = allRows
       .filter(row => {
         const st = statusOf(row);
-        if (st !== 'PENDING' && st !== 'VALID') return false;
+        if (!osStatusSet.has(st)) return false;
         const y = Number(rowYear(row));
         const m = monthToNum(rowMonth(row));
         if (!y || !m) return false;
@@ -575,12 +581,14 @@
       );
 
     const osValidCount = outstandingItems.filter(i => statusOf(i.row) === 'VALID').length;
+    const osApproveCount = outstandingItems.filter(i => statusOf(i.row) === 'APPROVE').length;
     const osPendingCount = outstandingItems.filter(i => statusOf(i.row) === 'PENDING').length;
     const osCarryOverCount = outstandingItems.filter(i => i.isCarryOver).length;
 
     const radar = {
       total: outstandingItems.length,
       valid: osValidCount,
+      approve: osApproveCount,
       pending: osPendingCount,
       carryOver: osCarryOverCount,
       currentMonth: outstandingItems.length - osCarryOverCount,
@@ -602,9 +610,11 @@
       do: doRows.length,
       pending: pendingRows.length,
       valid: validRows.length,
+      approve: approveRows.length,
       cancel: cancelRows.length,
       os: outstandingItems.length,
       osValid: osValidCount,
+      osApprove: osApproveCount,
       osPending: osPendingCount,
       osCarryOver: osCarryOverCount,
       targetSpk: spkTargetInfo.total,

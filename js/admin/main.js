@@ -13,6 +13,8 @@
     DEMO_MODE,
     STORAGE_KEYS,
     DEFAULT_BRANCH,
+    BUSINESS_RULES,
+    setActiveBranch,
     getBranchInfo,
     getDemoBranchData,
     storageKeyFor
@@ -499,6 +501,25 @@
     });
 
     $('topbarExportBtn').addEventListener('click', () => switchView('export'));
+
+    // Multi-branch switcher (tersembunyi selama enableMultiBranch === false; siap diaktifkan saat DB D664 siap)
+    const branchSwitcher = $('adminBranchSwitcher');
+    if (branchSwitcher) {
+      branchSwitcher.hidden = !BUSINESS_RULES.enableMultiBranch;
+      branchSwitcher.querySelectorAll('.branch-btn[data-branch]').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          if (!BUSINESS_RULES.enableMultiBranch) return;
+          const next = setActiveBranch(btn.dataset.branch);
+          if (next === state.branch || state.saving) return;
+          state.branch = next;
+          branchSwitcher.querySelectorAll('.branch-btn[data-branch]').forEach(b => {
+            b.setAttribute('aria-pressed', String(b.dataset.branch === state.branch));
+          });
+          if (logsUI && typeof logsUI.resetForBranch === 'function') logsUI.resetForBranch();
+          await refreshAll(false);
+        });
+      });
+    }
 
     $('filterMonth').addEventListener('change', loadRows);
     $('filterYear').addEventListener('change', loadRows);

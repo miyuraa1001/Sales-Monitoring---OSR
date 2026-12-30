@@ -42,6 +42,7 @@
     nowJakarta,
     currentMonth,
     todayDDMM,
+    todayDDMMYYYY,
     statusValue,
     validDateSPK,
     normalizeDateSPK,
@@ -171,6 +172,18 @@
     return (choices.find(item => pattern.test(item.value + ' ' + item.label)) || choices[0] || {}).value || '';
   }
 
+  function syncTglDoField(prefix) {
+    const statusEl = $(prefix + '_status');
+    const tglDoEl = $(prefix + '_tglDo');
+    if (!statusEl || !tglDoEl) return;
+    const isDo = statusValue(statusEl.value) === 'DO';
+    const wrap = tglDoEl.closest('.field');
+    if (wrap) wrap.hidden = !isDo;
+    if (isDo && !textValue(tglDoEl.value)) {
+      tglDoEl.value = todayDDMMYYYY();
+    }
+  }
+
   function resetCreateForm() {
     CREATE_FIELDS.forEach(field => setField('create', field.name, ''));
     setField('create', 'tgl', todayDDMM());
@@ -178,6 +191,7 @@
     setField('create', 'cabang', preferredBranch());
     setField('create', 'nik', '2026');
     setField('create', 'status', 'PENDING');
+    syncTglDoField('create');
     lockSpvSfControl();
     $('create_namaCustomer').setCustomValidity('');
     $('create_tgl').setCustomValidity('');
@@ -510,6 +524,15 @@
     }
 
     payload.tgl = normalizeDateSPK(payload.tgl);
+    if (payload.status === 'DO') {
+      if (payload.tglDo && !validDateSPK(payload.tglDo)) {
+        toast('error', 'Format Tanggal DO tidak valid', 'Gunakan format dd/mm/yyyy.');
+        return;
+      }
+      payload.tglDo = payload.tglDo ? normalizeDateSPK(payload.tglDo) : todayDDMMYYYY();
+    } else {
+      payload.tglDo = '';
+    }
     if (isSpvRestricted()) {
       payload.sf = state.spvTeam;
     }
@@ -567,6 +590,16 @@
       $('updateError').hidden = false;
       return;
     }
+    if (payload.status === 'DO') {
+      if (payload.tglDo && !validDateSPK(payload.tglDo)) {
+        $('updateError').textContent = 'Format Tanggal DO tidak valid. Gunakan dd/mm/yyyy.';
+        $('updateError').hidden = false;
+        return;
+      }
+      payload.tglDo = payload.tglDo ? normalizeDateSPK(payload.tglDo) : todayDDMMYYYY();
+    } else {
+      payload.tglDo = '';
+    }
 
     const customer = textValue(fieldValue(state.rows.find(row => rowId(row) === idSpk), 'namaCustomer'));
     state.updating = true;
@@ -621,6 +654,15 @@
     });
     $('create_namaCustomer').addEventListener('input', event => event.target.setCustomValidity(''));
     $('create_tgl').addEventListener('input', event => event.target.setCustomValidity(''));
+    $('create_status').addEventListener('change', () => syncTglDoField('create'));
+    $('update_status').addEventListener('change', () => syncTglDoField('update'));
+    const progressModal = $('progressModal');
+    if (progressModal) {
+      const obs = new MutationObserver(() => {
+        if (progressModal.open) syncTglDoField('update');
+      });
+      obs.observe(progressModal, { attributes: true, attributeFilter: ['open'] });
+    }
 
     $('filterMonth').addEventListener('change', loadRows);
     document.querySelectorAll('[data-status-filter]').forEach(button => {

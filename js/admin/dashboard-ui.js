@@ -73,7 +73,7 @@
     }
 
     function statusBadge(status) {
-      const style = { PENDING: 'badge-amber', VALID: 'badge-blue', DO: 'badge-green', CANCEL: 'badge-slate' };
+      const style = { PENDING: 'badge-amber', VALID: 'badge-blue', APPROVE: 'badge-green', DO: 'badge-green', CANCEL: 'badge-slate' };
       return node('span', 'badge ' + (style[status] || 'badge-slate'), status || '—');
     }
 
@@ -105,7 +105,7 @@
         $('spkTrack').style.width = clampPercent(t.spkAch) + '%';
         text('kpiSpkSub', t.targetSpkStatus === 'partial'
           ? 'Target terisi sebagian (' + t.targetSpkConfigured + '/' + t.targetSalesTotal + ' sales)'
-          : 'VALID + DO (tidak termasuk Pending)');
+          : 'VALID + APPROVE + DO (tidak termasuk Pending)');
       } else {
         $('kpiTargetSpkWrap').hidden = false;
         text('kpiTargetSpk', 'Belum ditetapkan');
@@ -137,6 +137,7 @@
       // 3. Outstanding SPK (aktif + carry-over)
       text('kpiPending', fmt(t.os));
       text('kpiValidCount', fmt(t.osValid));
+      text('kpiApproveCount', fmt(t.osApprove || 0));
       text('kpiPendingCount', fmt(t.osPending));
       text('kpiCarryOverNote', t.osCarryOver > 0 ? ' · ' + fmt(t.osCarryOver) + ' bawaan' : '');
       setDeltaPill('kpiOsDelta', cmp.osDeltaPct, '%', cmp.prevLabel, true);
@@ -927,6 +928,7 @@
           ['Leasing', leasingOf(row)],
           ['DP Disetujui', readValue(row, 'dpDisetujui')],
           ['Status SPK', statusOf(row)],
+          ['Tanggal DO', readValue(row, 'tglDo', 'TGL_DO') || '—'],
           ['Proses', readValue(row, 'proses')],
           ['Status Unit', readValue(row, 'statusUnit')]
         ]);

@@ -40,17 +40,19 @@
   const YEARS = ['2025', '2026', '2027', '2028', '2029', '2030'];
   const AREAS = BRANCHES[DEFAULT_BRANCH].areas;
   const GRADES = ['C3', 'S3', 'S2', 'S1', 'S0'];
-  const STATUSES = ['PENDING', 'VALID', 'DO', 'CANCEL'];
+  const STATUSES = ['PENDING', 'VALID', 'APPROVE', 'DO', 'CANCEL'];
 
   // Aturan bisnis resmi D660 (sinkron dengan CONFIG di Code.gs)
   const BUSINESS_RULES = {
-    spkIncludeStatus: ['VALID', 'DO'],
+    spkIncludeStatus: ['VALID', 'APPROVE', 'DO'],
     spkExcludeStatus: ['PENDING', 'CANCEL'],
+    outstandingStatuses: ['PENDING', 'VALID', 'APPROVE'],
     doStatus: 'DO',
     pricingBasisStatus: 'DO',
     mscpDenominator: 'CREDIT',
     mscpTargetPct: 60,
-    agingThresholdDays: 14
+    agingThresholdDays: 14,
+    enableMultiBranch: false // Sembunyikan switcher D664 sementara; set true saat DB D664 siap
   };
 
   // 10 tipe mobil standar + baris khusus untuk Log_Market
@@ -78,12 +80,12 @@
     spvDemoSpk: 'd660_spv_demo_spk_v2'
   };
 
-  // Data user contoh khusus Mode Demo (file:// offline)
+  // Data user contoh khusus Mode Demo (file:// offline) — PIN demo: 123456
   const DEMO_USERS = [
-    { nama: 'BAKERAN', npk: '51171', cabang: 'D660', branch: 'D660', role: 'ADMIN', teamSf: '' },
-    { nama: 'MUNASIR STP', npk: '15728', cabang: 'D660', branch: 'D660', role: 'SPV', teamSf: 'TEAM MUNASIR' },
-    { nama: 'LIKO NOUR FAJAR', npk: '53053', cabang: 'D660', branch: 'D660', role: 'SPV', teamSf: 'LIKO' },
-    { nama: 'YOUSUF RAYYAN DWI SADEWO', npk: '54390', cabang: 'D664', branch: 'D664', role: 'SPV', teamSf: 'TEAM LAMTIM 1' }
+    { nama: 'BAKERAN', npk: '51171', pin: '123456', cabang: 'D660', branch: 'D660', role: 'ADMIN', teamSf: '', statusAktif: 'AKTIF' },
+    { nama: 'MUNASIR STP', npk: '15728', pin: '123456', cabang: 'D660', branch: 'D660', role: 'SPV', teamSf: 'TEAM MUNASIR', statusAktif: 'AKTIF' },
+    { nama: 'LIKO NOUR FAJAR', npk: '53053', pin: '123456', cabang: 'D660', branch: 'D660', role: 'SPV', teamSf: 'LIKO', statusAktif: 'AKTIF' },
+    { nama: 'YOUSUF RAYYAN DWI SADEWO', npk: '54390', pin: '123456', cabang: 'D664', branch: 'D664', role: 'SPV', teamSf: 'TEAM LAMTIM 1', statusAktif: 'AKTIF' }
   ];
 
   const COMMON_LEASING = [
@@ -174,7 +176,7 @@
     ['Iwan Gunawan', 4, 'SIGRA', '1.2 R AT', 'ACC', 'DO', 'SELESAI', 'DELIVERED', 'RO', 'BAST sudah ditandatangani.', '09/12/2026', 'DESEMBER', '2026', '14/12/2026'],
     ['Lina Marlina', 1, 'AYLA', '1.2 R CVT', 'ADIRA', 'DO', 'SELESAI', 'DELIVERED', 'FB ADS', 'Serah terima di showroom A. Yani.', '12/12/2026', 'DESEMBER', '2026', '16/12/2026'],
     ['Darmawan Putra', 3, 'TERIOS', 'R AT', 'ACC', 'DO', 'SELESAI', 'DELIVERED', 'GOOGLE ADS', 'Unit telah dikirim.', '15/12/2026', 'DESEMBER', '2026', '19/12/2026'],
-    ['Sari Puspita', 3, 'XENIA', '1.5 R CVT', 'ACC', 'VALID', 'APPROVE', 'READY STOCK', 'WEB', 'Unit siap kirim, konfirmasi jadwal BAST.', '10/12/2026', 'DESEMBER', '2026', ''],
+    ['Sari Puspita', 3, 'XENIA', '1.5 R CVT', 'ACC', 'APPROVE', 'APPROVE', 'READY STOCK', 'WEB', 'Unit siap kirim, konfirmasi jadwal BAST.', '10/12/2026', 'DESEMBER', '2026', ''],
     ['Agus Firmansyah', 1, 'SIGRA', '1.2 X MT', 'DFS', 'VALID', 'APPROVE', 'READY STOCK', 'WALK IN', 'PO terbit, unit ready di gudang.', '11/12/2026', 'DESEMBER', '2026', ''],
     ['Arif Nugroho', 5, 'GM MB', 'MB 1.3', 'CASH', 'VALID', 'SIAP DO', 'INDEN', 'DATABASE', 'Menunggu alokasi warna putih.', '14/12/2026', 'DESEMBER', '2026', ''],
     ['Ratna Wulandari', 0, 'TERIOS', 'R AT', 'ADIRA', 'PENDING', 'SURVEY', 'READY STOCK', 'FB ADS', 'Survey alamat rumah dijadwalkan ulang.', '08/12/2026', 'DESEMBER', '2026', ''],

@@ -137,15 +137,22 @@
     const url = new URL(API_ENDPOINT, global.location.origin);
     const controller = new AbortController();
     const timer = global.setTimeout(() => controller.abort(), timeoutMs);
-    let init = { method: 'GET', signal: controller.signal, redirect: 'follow', cache: 'no-store' };
+    const sessionToken = (action !== 'loginNpk' && App.Auth && typeof App.Auth.getSessionToken === 'function')
+      ? App.Auth.getSessionToken()
+      : '';
+    const baseHeaders = {};
+    if (sessionToken) baseHeaders['X-Session-Token'] = sessionToken;
+
+    let init = { method: 'GET', headers: baseHeaders, signal: controller.signal, redirect: 'follow', cache: 'no-store' };
 
     if (post) {
       init = {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json;charset=UTF-8' },
+        headers: { ...baseHeaders, 'Content-Type': 'application/json;charset=UTF-8' },
         body: JSON.stringify({ ...post, branch: post.branch || activeBranch }),
         signal: controller.signal,
-        redirect: 'follow'
+        redirect: 'follow',
+        cache: 'no-store'
       };
     } else {
       url.searchParams.set('action', action);
@@ -164,7 +171,11 @@
       }
       if (!response.ok || !data || data.ok !== true) {
         const detail = data && (data.message || data.error);
-        throw new Error(typeof detail === 'string' && detail ? detail : 'Server menolak permintaan (HTTP ' + response.status + ').');
+        const msg = typeof detail === 'string' && detail ? detail : 'Server menolak permintaan (HTTP ' + response.status + ').';
+        if ((response.status === 401 || /^Unauthorized:/i.test(msg)) && App.Auth && typeof App.Auth.clearSession === 'function') {
+          App.Auth.clearSession();
+        }
+        throw new Error(msg);
       }
       return data;
     } catch (error) {
