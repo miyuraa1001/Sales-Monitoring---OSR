@@ -1,6 +1,7 @@
 /**
- * Executive Monitoring (Admin) — Application Entry Point
- * Manages state, GAS/Demo API calls, Excel exports, tab navigation, and event bindings.
+ * Executive Monitoring (Admin) — Application Entry Point (D660)
+ * Manages collapsible sidebar navigation (9 views), D660 data loading,
+ * advanced filters, dark mode, Excel exports, and existing Logs/Master integrations.
  */
 (function (global) {
   'use strict';
@@ -11,8 +12,7 @@
     YEARS,
     DEMO_MODE,
     STORAGE_KEYS,
-    getActiveBranch,
-    setActiveBranch,
+    DEFAULT_BRANCH,
     getBranchInfo,
     getDemoBranchData,
     storageKeyFor
@@ -31,13 +31,12 @@
     gasRequest
   } = App.Utils;
   const { buildXlsx, base64Encode, triggerExcelDownload } = App.Xlsx;
-  const { mountLoginGate } = App.Auth;
+  const { mountLoginGate, clearSession } = App.Auth;
   const {
     readMasterResponse,
     periodDefaults,
     prettyMonth,
     rowYear,
-    rowMonth,
     salesOf,
     customerOf,
     statusOf,
@@ -48,9 +47,21 @@
     calculateDashboard
   } = App.AdminAnalytics;
 
+  const VIEW_META = {
+    dashboard: { panel: 'panelDashboard', title: 'Ringkasan Kinerja Cabang', showFilters: true },
+    spkos: { panel: 'panelSpkOs', title: 'SPK & Outstanding', showFilters: true },
+    sales: { panel: 'panelSales', title: 'Performa Sales & Tim', showFilters: true },
+    product: { panel: 'panelProduct', title: 'Analisis Produk & Stok', showFilters: true },
+    leasing: { panel: 'panelLeasing', title: 'Leasing & MSCP ACC', showFilters: true },
+    market: { panel: 'panelMarket', title: 'Analisis Pasar & Kompetitor', showFilters: true },
+    logs: { panel: 'panelLogs', title: 'Input Log Bulanan', showFilters: false },
+    master: { panel: 'panelMaster', title: 'Kelola Master Data', showFilters: false },
+    export: { panel: 'panelExport', title: 'Export Laporan', showFilters: true }
+  };
+
   const state = {
     user: null,
-    branch: getActiveBranch(),
+    branch: DEFAULT_BRANCH, // Fokus DSO Lampung Ahmad Yani (D660)
     tab: 'dashboard',
     master: null,
     salesList: [],
@@ -67,13 +78,14 @@
     rowsError: '',
     dashboardSalesTargets: null,
     dashboardConfig: null,
+    dashboardLogs: null,
     requestId: 0,
-    selectedMonth: '',
     masterError: '',
     refreshing: false,
     exporting: new Set(),
-    sort: { key: 'nama', direction: 1 },
+    sort: { key: 'do', direction: -1 },
     chart: null,
+    cumChart: null,
     radarExpanded: false,
     radarFilter: 'all',
     lastSyncAt: null,
@@ -89,15 +101,14 @@
   }
 
   function fillSelect(select, options, selected = '', placeholder = '') {
+    if (!select) return;
     select.replaceChildren();
     if (placeholder) select.append(new Option(placeholder, ''));
     options.forEach(option => {
       const label =
         select.id === 'filterMonth'
           ? prettyMonth(option)
-          : select.id === 'filterArea' && option === 'ALL'
-            ? 'Semua Area'
-            : option;
+          : (option === 'ALL' ? (select.id === 'filterArea' ? 'Semua Area' : 'Semua') : option);
       select.append(new Option(label, option));
     });
     const match = options.find(option => nameKey(option) === nameKey(selected));
@@ -111,7 +122,7 @@
 
   function setConnection(kind, title, message, retry = false) {
     const banner = $('connectionBanner');
-    banner.hidden = kind === 'demo' && state.tab === 'dashboard' && !state.demoStorageFailed;
+    banner.hidden = kind === 'demo' && !state.demoStorageFailed;
     banner.dataset.kind = kind;
     $('connectionTitle').textContent = title;
     $('connectionMessage').textContent = message;
@@ -146,38 +157,59 @@
     return gasRequest('getMaster', { branch: state.branch });
   }
 
-  async function getDashboardOrSpkData(month, year, area) {
+  async function getDashboardData(month, year, area) {
     if (DEMO_MODE) {
       const demoData = getDemoBranchData(state.branch);
       return {
-        rows: clone(demoData.rows.filter(row => rowMonth(row) === month)),
+        rows: clone(demoData.rows), // Semua periode tersedia untuk N-2/N-1/N & carry-over O/S!
         salesTargets: null,
-        config: null
+        config: null,
+        logs: {
+          periode: { HARI_KERJA: 25 },
+          unit: [
+            { TIPE_MOBIL: 'SIGRA', STOCK_AWAL: 14, STOCK_NIK_LAMA: 2, RRN: 10, ALOKASI: 12, PLAN_SPK: 20, FAKPOL: 11, HOT_PROSPEK: 18 },
+            { TIPE_MOBIL: 'XENIA', STOCK_AWAL: 9, STOCK_NIK_LAMA: 1, RRN: 6, ALOKASI: 8, PLAN_SPK: 12, FAKPOL: 7, HOT_PROSPEK: 11 },
+            { TIPE_MOBIL: 'TERIOS', STOCK_AWAL: 8, STOCK_NIK_LAMA: 0, RRN: 5, ALOKASI: 6, PLAN_SPK: 10, FAKPOL: 6, HOT_PROSPEK: 9 },
+            { TIPE_MOBIL: 'GM PU', STOCK_AWAL: 12, STOCK_NIK_LAMA: 1, RRN: 9, ALOKASI: 10, PLAN_SPK: 15, FAKPOL: 9, HOT_PROSPEK: 14 }
+          ],
+          market: [
+            { TIPE_MOBIL: 'SIGRA', TOTAL_MARKET: 210, MARKET_DAIHATSU: 68, RANK: 1 },
+            { TIPE_MOBIL: 'GM PU', TOTAL_MARKET: 160, MARKET_DAIHATSU: 54, RANK: 1 },
+            { TIPE_MOBIL: 'TERIOS', TOTAL_MARKET: 145, MARKET_DAIHATSU: 29, RANK: 2 },
+            { TIPE_MOBIL: 'TOTAL_ALL', TOTAL_MARKET: 1240, MARKET_DAIHATSU: 248, RANK: 2 }
+          ],
+          kompetitor: [
+            { BRAND: 'TOYOTA', CABANG: 'AUTO2000 RADEN INTAN', TOTAL_DO: 132 },
+            { BRAND: 'TOYOTA', CABANG: 'AUTO2000 RAJABASA', TOTAL_DO: 84 },
+            { BRAND: 'HONDA', CABANG: 'LAMPUNG RAYA', TOTAL_DO: 61 },
+            { BRAND: 'MITSUBISHI', CABANG: 'BUDI BERLIAN', TOTAL_DO: 49 }
+          ]
+        }
       };
     }
+
     const monthNum = MONTHS.indexOf(month) + 1;
-    try {
-      const dash = await gasRequest('getDashboard', {
+    // Ambil seluruh SPK untuk mendukung N-2/N-1/N & carry-over O/S + dashboard metadata (logs, targets, config)
+    const [allSpkRes, dashRes] = await Promise.all([
+      gasRequest('getSpk', { branch: state.branch, timeoutMs: 28000 }).catch(() => null),
+      gasRequest('getDashboard', {
         branch: state.branch,
         query: { tahun: year, bulan: monthNum, area: area || 'ALL' },
         timeoutMs: 28000
-      });
-      if (Array.isArray(dash.rows)) {
-        return {
-          rows: dash.rows.filter(row => row && typeof row === 'object' && !Array.isArray(row)),
-          salesTargets: Array.isArray(dash.salesTargets) ? dash.salesTargets : null,
-          config: dash.config || null
-        };
-      }
-    } catch (_) {
-      // Fallback ke getSpk apabila Code.gs versi lama masih terdeploy
-    }
-    const data = await gasRequest('getSpk', { branch: state.branch, query: { bulan: month, tahun: year } });
-    if (!Array.isArray(data.rows)) throw new Error('rows pada respons getSpk bukan daftar.');
+      }).catch(() => null)
+    ]);
+
+    const rows = (allSpkRes && Array.isArray(allSpkRes.rows))
+      ? allSpkRes.rows
+      : (dashRes && Array.isArray(dashRes.rows) ? dashRes.rows : null);
+
+    if (!rows) throw new Error('Gagal memuat data transaksi SPK dari server.');
+
     return {
-      rows: data.rows.filter(row => row && typeof row === 'object' && !Array.isArray(row)),
-      salesTargets: null,
-      config: null
+      rows: rows.filter(r => r && typeof r === 'object' && !Array.isArray(r)),
+      salesTargets: (dashRes && Array.isArray(dashRes.salesTargets)) ? dashRes.salesTargets : null,
+      config: (dashRes && dashRes.config) || null,
+      logs: (dashRes && dashRes.logs) || null
     };
   }
 
@@ -203,7 +235,7 @@
   const dashboardUI = App.AdminDashboard.create(state);
   const logsUI = App.AdminLogs.create(state, {
     toast,
-    refreshDashboard: notify => loadRows(notify)
+    refreshDashboard: () => loadRows()
   });
   const masterUI = App.AdminMaster.create(state, {
     fillSelect,
@@ -214,23 +246,25 @@
     renderDashboard: dashboardUI.renderDashboard
   });
 
-  function syncBranchHeader() {
+  function syncAdvancedFilterOptions(dropdowns) {
     const info = getBranchInfo(state.branch);
-    const sub = $('branchSubtitle');
-    if (sub) sub.textContent = info.name;
-    document.title = 'Executive Monitoring — ' + info.name;
-    document.querySelectorAll('.branch-btn[data-branch]').forEach(btn => {
-      btn.setAttribute('aria-pressed', String(btn.dataset.branch === state.branch));
-    });
+    const areas = (dropdowns && Array.isArray(dropdowns.cabang) && dropdowns.cabang.length)
+      ? ['ALL', ...dropdowns.cabang]
+      : info.areas.slice();
+    fillSelect($('filterArea'), areas, $('filterArea').value || 'ALL');
+    fillSelect($('filterTeam'), ['ALL', ...((dropdowns && dropdowns.sf) || [])], $('filterTeam').value || 'ALL');
+    fillSelect($('filterTypeAdv'), ['ALL', ...((dropdowns && dropdowns.tipe) || [])], $('filterTypeAdv').value || 'ALL');
+    fillSelect($('filterLeasingAdv'), ['ALL', ...((dropdowns && dropdowns.leasing) || [])], $('filterLeasingAdv').value || 'ALL');
   }
 
-  function syncAreaFilterOptions(cabangOptions) {
-    const info = getBranchInfo(state.branch);
-    const list = Array.isArray(cabangOptions) && cabangOptions.length
-      ? ['ALL', ...cabangOptions]
-      : info.areas.slice();
-    const prev = $('filterArea').value;
-    fillSelect($('filterArea'), list, list.includes(prev) ? prev : 'ALL');
+  function updateAdvancedFilterBadge() {
+    const count = ['filterTeam', 'filterStatusAdv', 'filterTypeAdv', 'filterLeasingAdv']
+      .filter(id => $(id) && $(id).value && $(id).value !== 'ALL').length;
+    const badge = $('advancedFilterBadge');
+    if (badge) {
+      badge.textContent = String(count);
+      badge.hidden = count === 0;
+    }
   }
 
   function applyMasterData(response, preserveDraft = false) {
@@ -239,7 +273,7 @@
     state.salesList = data.salesList;
     state.dropdowns = data.dropdowns;
     state.masterReady = true;
-    syncAreaFilterOptions(data.dropdowns.cabang);
+    syncAdvancedFilterOptions(data.dropdowns);
     if (!preserveDraft || !state.dirty) {
       state.draftSales = clone(data.salesList);
       state.draftDropdowns = clone(data.dropdowns);
@@ -248,80 +282,22 @@
     masterUI.renderMaster();
   }
 
-  async function switchBranch(nextCode) {
-    const target = setActiveBranch(nextCode);
-    if (target === state.branch) return;
-    if (state.saving) return;
-    if (state.dirty) {
-      const ok = global.confirm('Ada perubahan Master Data yang belum disimpan. Pindah cabang dan buang draft saat ini?');
-      if (!ok) return;
-    }
-
-    state.branch = target;
-    state.dirty = false;
-    state.master = null;
-    state.salesList = [];
-    state.dropdowns = null;
-    state.draftSales = [];
-    state.draftDropdowns = null;
-    state.masterReady = false;
-    state.rowsReady = false;
-    state.rows = [];
-    state.dashboardSalesTargets = null;
-    state.dashboardConfig = null;
-    state.demoMasterCache = null;
-    state.radarExpanded = false;
-    state.radarFilter = 'all';
-
-    syncBranchHeader();
-    syncAreaFilterOptions(null);
-    if (logsUI && typeof logsUI.resetForBranch === 'function') {
-      logsUI.resetForBranch();
-    }
-
-    const info = getBranchInfo(state.branch);
-    toast('info', 'Beralih ke ' + info.shortLabel, 'Memuat data ' + info.name + '…');
-    await refreshAll(false);
-    if (state.tab === 'logs') logsUI.loadLogs(false);
-  }
-
   async function loadMaster() {
     if (state.masterLoading || state.saving) return false;
     state.masterLoading = true;
     state.masterError = '';
-    if (!state.masterReady) setConnection('loading', 'Memuat data master.', 'Mohon tunggu sebentar.');
     masterUI.updateMasterControls();
     dashboardUI.renderDashboard();
 
     try {
       const response = await getMasterData();
       applyMasterData(response, true);
-      if (DEMO_MODE) {
-        const info = getBranchInfo(state.branch);
-        const demoData = getDemoBranchData(state.branch);
-        setConnection(
-          'demo',
-          'Mode demo (' + info.shortLabel + ').',
-          state.demoStorageFailed
-            ? 'Data merupakan contoh. Penyimpanan browser tidak tersedia; perubahan master bertahan selama halaman terbuka.'
-            : demoData.rows.length + ' transaksi contoh Januari 2026 (' + info.name + '). Perubahan master & log tersimpan di browser ini.'
-        );
-      } else {
-        $('connectionBanner').hidden = true;
-      }
+      $('connectionBanner').hidden = true;
       return true;
     } catch (error) {
       state.masterError = error.message;
-      setConnection(
-        'error',
-        'Gagal memuat master.',
-        error.message + (state.masterReady ? ' Dashboard menggunakan master terakhir yang berhasil dimuat.' : ''),
-        true
-      );
-      if (!state.masterReady) {
-        state.masterReady = false;
-        masterUI.renderMaster();
-      }
+      setConnection('error', 'Gagal memuat master.', error.message, true);
+      if (!state.masterReady) masterUI.renderMaster();
       return false;
     } finally {
       state.masterLoading = false;
@@ -340,20 +316,15 @@
     state.rowsError = '';
     state.radarExpanded = false;
     state.radarFilter = 'all';
-    state.rows = [];
-    state.dashboardSalesTargets = null;
-    state.dashboardConfig = null;
-    $('refreshButton').disabled = true;
-    if (!state.refreshing) setButtonLoading($('refreshButton'), true, 'Refresh', 'Memuat…', 'refresh-cw');
     dashboardUI.renderDashboard();
 
     try {
-      const payload = await getDashboardOrSpkData(month, year, area);
+      const payload = await getDashboardData(month, year, area);
       if (ticket !== state.requestId) return false;
       state.rows = payload.rows;
       state.dashboardSalesTargets = payload.salesTargets;
       state.dashboardConfig = payload.config;
-      state.selectedMonth = month;
+      state.dashboardLogs = payload.logs;
       state.rowsReady = true;
       state.lastSyncAt = new Date();
       return true;
@@ -365,7 +336,6 @@
     } finally {
       if (ticket === state.requestId) {
         state.rowsLoading = false;
-        if (!state.refreshing) setButtonLoading($('refreshButton'), false, 'Refresh', 'Memuat…', 'refresh-cw');
         dashboardUI.renderDashboard();
       }
     }
@@ -374,139 +344,78 @@
   async function refreshAll(notify = true) {
     if (state.refreshing || state.saving) return;
     state.refreshing = true;
-    setButtonLoading($('refreshButton'), true, 'Refresh', 'Memuat…', 'refresh-cw');
+    $('refreshButton').disabled = true;
     try {
       const masterOk = state.dirty && state.masterReady ? true : await loadMaster();
       const rowsOk = await loadRows();
       if (notify && masterOk && rowsOk) {
-        toast(
-          'success',
-          'Monitoring diperbarui',
-          state.dirty ? 'Data transaksi dimuat ulang; draft master tetap dipertahankan.' : 'Master data dan transaksi telah dimuat ulang.'
-        );
+        toast('success', 'Monitoring diperbarui', 'Data cabang D660 telah dimuat ulang.');
       }
     } finally {
       state.refreshing = false;
-      setButtonLoading($('refreshButton'), false, 'Refresh', 'Memuat…', 'refresh-cw');
-      $('refreshButton').disabled = state.rowsLoading || state.saving;
+      $('refreshButton').disabled = false;
     }
   }
 
-  function switchTab(tab, moveFocus = false) {
-    const tabs = ['dashboard', 'logs', 'master'];
-    if (!tabs.includes(tab)) return;
-    state.tab = tab;
-    const map = {
-      dashboard: { btn: 'tabDashboard', panel: 'panelDashboard' },
-      logs: { btn: 'tabLogs', panel: 'panelLogs' },
-      master: { btn: 'tabMaster', panel: 'panelMaster' }
-    };
-    tabs.forEach(key => {
-      const active = key === tab;
-      $(map[key].btn).setAttribute('aria-selected', String(active));
-      $(map[key].btn).tabIndex = active ? 0 : -1;
-      $(map[key].panel).hidden = !active;
+  function closeMobileSidebar() {
+    $('appShell').classList.remove('is-mobile-open');
+    $('sidebarBackdrop').hidden = true;
+  }
+
+  function switchView(viewKey) {
+    if (!VIEW_META[viewKey]) return;
+    state.tab = viewKey;
+    const meta = VIEW_META[viewKey];
+
+    document.querySelectorAll('.nav-item[data-view]').forEach(btn => {
+      btn.setAttribute('aria-selected', String(btn.dataset.view === viewKey));
     });
-    if ($('connectionBanner').dataset.kind === 'demo') {
-      $('connectionBanner').hidden = tab === 'dashboard' && !state.demoStorageFailed;
-    }
-    if (moveFocus) $(map[tab].btn).focus();
-    if (tab === 'dashboard') dashboardUI.renderDashboard();
-    else if (tab === 'logs') logsUI.ensureLoaded();
-    else masterUI.renderMaster();
+    Object.keys(VIEW_META).forEach(key => {
+      const el = $(VIEW_META[key].panel);
+      if (el) el.hidden = key !== viewKey;
+    });
+
+    $('viewTitle').textContent = meta.title;
+    $('globalFilterSection').hidden = !meta.showFilters;
+    closeMobileSidebar();
+
+    if (viewKey === 'logs') logsUI.ensureLoaded();
+    else if (viewKey === 'master') masterUI.renderMaster();
+    else dashboardUI.renderDashboard();
   }
 
   /* ========================================================================
-     Excel Export (Monitoring & OSR)
+     Excel Export (Existing Functionality Preserved)
      ======================================================================== */
 
-  function exportTransactionRows(rows) {
-    return [
-      ['ID SPK', 'Tanggal', 'Bulan', 'Tahun', 'Customer', 'Sales', 'Team/SF', 'Area/SSP', 'Tipe', 'Varian', 'Leasing', 'Status', 'Proses', 'Status Unit', 'Sumber Prospek', 'Info Terakhir'],
-      ...rows.map(row => [
-        readValue(row, 'idSpk'),
-        readValue(row, 'tgl'),
-        readValue(row, 'bulan'),
-        rowYear(row),
-        customerOf(row),
-        salesOf(row),
-        readValue(row, 'sf'),
-        readValue(row, 'area', 'ssp'),
-        typeOf(row),
-        readValue(row, 'varian'),
-        leasingOf(row),
-        statusOf(row),
-        readValue(row, 'proses'),
-        readValue(row, 'statusUnit'),
-        sourceOf(row),
-        readValue(row, 'infoTerakhir')
-      ])
-    ];
-  }
-
-  function exportPeopleRows(data) {
-    return [
-      ['Sales', 'Team', 'Area', 'Target SPK', 'SPK', 'Target DO', 'DO', 'Ach (%)', 'Konversi (%)'],
-      ...data.people.map(item => [
-        item.nama,
-        item.team,
-        item.area,
-        item.targetSpk,
-        item.spk,
-        item.targetDo,
-        item.do,
-        item.ach === null ? '' : Math.round(item.ach * 10) / 10,
-        ratio(item.do, item.spk) === null ? '' : Math.round(ratio(item.do, item.spk) * 10) / 10
-      ]),
-      [
-        'TOTAL', '', '',
-        data.totals.targetSpk,
-        data.totals.spk,
-        data.totals.targetDo,
-        data.totals.do,
-        data.totals.doAch === null ? '' : Math.round(data.totals.doAch * 10) / 10,
-        data.totals.conversion === null ? '' : Math.round(data.totals.conversion * 10) / 10
-      ]
-    ];
-  }
-
   function createDemoExport(mode, period, keepSpk) {
-    const parts = String(period || 'JANUARI 2026').split(' ');
-    const filter = { month: parts[0] || 'JANUARI', year: parts[1] || '2026', area: 'ALL' };
+    const parts = String(period || 'DESEMBER 2026').split(' ');
+    const filter = { month: parts[0] || 'DESEMBER', year: parts[1] || '2026', area: 'ALL' };
     const demoData = getDemoBranchData(state.branch);
     const data = calculateDashboard(demoData.rows, state.salesList, filter);
-
-    let sheets;
-    let filename;
-    if (mode === 'monitoring') {
-      sheets = [
-        {
-          name: 'Monitoring',
-          rows: [
-            ['Indikator', 'Realisasi', 'Target / Catatan'],
-            ['Periode', period, 'DEMO ' + state.branch + ' seluruh area'],
-            ['Total SPK', data.totals.spk, data.totals.targetSpk],
-            ['Total DO', data.totals.do, data.totals.targetDo],
-            ['Konversi DO/SPK (%)', data.totals.conversion === null ? '' : Math.round(data.totals.conversion * 10) / 10, ''],
-            ['SPK O/S', data.totals.os, 'PENDING + VALID'],
-            ['MSCP ACC (%)', data.pricing.mscp === null ? '' : Math.round(data.pricing.mscp * 10) / 10, 60],
-            ['ACC', data.pricing.acc, ''],
-            ['Kredit non-ACC', data.pricing.nonacc, ''],
-            ['Cash', data.pricing.cash, '']
-          ]
-        },
-        { name: 'Performa Sales', rows: exportPeopleRows(data) },
-        { name: 'SPK Bulan', rows: exportTransactionRows(data.rows) }
-      ];
-      if (keepSpk) sheets.push({ name: 'SPK ALL', rows: exportTransactionRows(demoData.rows) });
-      filename = 'Monitoring_' + state.branch + '_' + period.replace(/[^A-Z0-9]+/gi, '_') + '_DEMO.xlsx';
-    } else {
-      sheets = [
-        { name: 'OSR', rows: exportPeopleRows(data) },
-        { name: 'SPK Referensi', rows: exportTransactionRows(demoData.rows) }
-      ];
-      filename = 'OSR_' + state.branch + '_DEMO.xlsx';
+    const sheets = [
+      {
+        name: mode === 'monitoring' ? 'Monitoring' : 'OSR',
+        rows: [
+          ['Indikator', 'Realisasi', 'Target'],
+          ['Periode', period, 'D660 DEMO'],
+          ['SPK Resmi (VALID+DO)', data.totals.spk, data.totals.targetSpk ?? 'Belum ditetapkan'],
+          ['Realisasi DO', data.totals.do, data.totals.targetDo ?? 'Belum ditetapkan'],
+          ['Outstanding SPK', data.totals.os, 'PENDING + VALID'],
+          ['MSCP ACC (%)', data.pricing.mscp === null ? '' : Math.round(data.pricing.mscp * 10) / 10, data.pricing.targetPct]
+        ]
+      }
+    ];
+    if (keepSpk) {
+      sheets.push({
+        name: 'SPK ALL',
+        rows: [
+          ['ID', 'Customer', 'Sales', 'Tipe', 'Leasing', 'Status', 'Bulan', 'Tahun'],
+          ...demoData.rows.map(r => [r.idSpk, r.namaCustomer, r.sales, r.tipe, r.leasing, r.status, r.bulan, r.tahun])
+        ]
+      });
     }
+    const filename = (mode === 'monitoring' ? 'Monitoring_' : 'OSR_') + 'D660_' + period.replace(/[^A-Z0-9]+/gi, '_') + '_DEMO.xlsx';
     return { ok: true, filename, base64: base64Encode(buildXlsx(sheets)) };
   }
 
@@ -518,7 +427,7 @@
     }
     state.exporting.add(mode);
     const idle = mode === 'monitoring' ? 'Download Monitoring' : 'Download OSR';
-    setButtonLoading(btn, true, idle, 'Menyiapkan Excel...', 'download');
+    setButtonLoading(btn, true, idle, 'Menyiapkan Excel…', 'download');
 
     const monthName = filter.month;
     const monthNum = MONTHS.indexOf(monthName) + 1;
@@ -526,7 +435,6 @@
     const periodLabel = monthName + ' ' + yearNum;
 
     try {
-      await new Promise(resolve => global.setTimeout(resolve, DEMO_MODE ? 140 : 0));
       const response = DEMO_MODE
         ? createDemoExport(mode, periodLabel, Boolean(keepSpk))
         : await gasRequest('exportExcel', {
@@ -543,98 +451,137 @@
       toast('error', 'Gagal menyiapkan Excel', error.message);
     } finally {
       state.exporting.delete(mode);
-      const label = mode === 'monitoring' ? 'Download Monitoring' : 'Download OSR';
-      setButtonLoading(btn, false, label, 'Menyiapkan Excel...', 'download');
+      setButtonLoading(btn, false, idle, 'Menyiapkan Excel…', 'download');
       dashboardUI.updateExportButtons();
     }
   }
 
   /* ========================================================================
-     Event Bindings & Boot
+     Sidebar Collapse, Theme Mode & Event Bindings
      ======================================================================== */
 
+  function restoreUiPreferences() {
+    try {
+      if (localStorage.getItem(STORAGE_KEYS.sidebarCollapsed) === '1') {
+        $('appShell').classList.add('is-collapsed');
+      }
+      if (localStorage.getItem(STORAGE_KEYS.themeMode) === 'dark') {
+        document.body.classList.add('dark-mode');
+      }
+    } catch (_) {
+      // Abaikan
+    }
+  }
+
   function bindEvents() {
-    document.querySelectorAll('.branch-btn[data-branch]').forEach(btn => {
-      btn.addEventListener('click', () => switchBranch(btn.dataset.branch));
+    document.querySelectorAll('.nav-item[data-view]').forEach(btn => {
+      btn.addEventListener('click', () => switchView(btn.dataset.view));
+    });
+    document.querySelectorAll('[data-goto-view]').forEach(btn => {
+      btn.addEventListener('click', () => switchView(btn.dataset.gotoView));
     });
 
-    $('tabDashboard').addEventListener('click', () => switchTab('dashboard'));
-    $('tabLogs').addEventListener('click', () => switchTab('logs'));
-    $('tabMaster').addEventListener('click', () => switchTab('master'));
-    const tabOrder = ['dashboard', 'logs', 'master'];
-    [$('tabDashboard'), $('tabLogs'), $('tabMaster')].forEach(tab => {
-      tab.addEventListener('keydown', event => {
-        if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
-        event.preventDefault();
-        const idx = tabOrder.indexOf(state.tab);
-        const next = event.key === 'Home'
-          ? 'dashboard'
-          : event.key === 'End'
-            ? 'master'
-            : event.key === 'ArrowRight'
-              ? tabOrder[(idx + 1) % tabOrder.length]
-              : tabOrder[(idx - 1 + tabOrder.length) % tabOrder.length];
-        switchTab(next, true);
-      });
+    $('sidebarCollapseBtn').addEventListener('click', () => {
+      const collapsed = $('appShell').classList.toggle('is-collapsed');
+      try { localStorage.setItem(STORAGE_KEYS.sidebarCollapsed, collapsed ? '1' : '0'); } catch (_) {}
     });
+
+    $('mobileMenuBtn').addEventListener('click', () => {
+      $('appShell').classList.add('is-mobile-open');
+      $('sidebarBackdrop').hidden = false;
+    });
+    $('sidebarBackdrop').addEventListener('click', closeMobileSidebar);
+
+    $('themeToggleBtn').addEventListener('click', () => {
+      const dark = document.body.classList.toggle('dark-mode');
+      try { localStorage.setItem(STORAGE_KEYS.themeMode, dark ? 'dark' : 'light'); } catch (_) {}
+      if (state.lastData) dashboardUI.renderDashboard();
+    });
+
+    $('topbarExportBtn').addEventListener('click', () => switchView('export'));
 
     $('filterMonth').addEventListener('change', loadRows);
     $('filterYear').addEventListener('change', loadRows);
     $('filterArea').addEventListener('change', loadRows);
+
+    $('advancedFilterToggle').addEventListener('click', () => {
+      const panel = $('advancedFilterPanel');
+      const open = panel.hidden;
+      panel.hidden = !open;
+      $('advancedFilterToggle').setAttribute('aria-expanded', String(open));
+    });
+
+    ['filterTeam', 'filterStatusAdv', 'filterTypeAdv', 'filterLeasingAdv'].forEach(id => {
+      $(id).addEventListener('change', () => {
+        updateAdvancedFilterBadge();
+        dashboardUI.renderDashboard();
+      });
+    });
+
+    $('resetAdvancedFilter').addEventListener('click', () => {
+      ['filterTeam', 'filterStatusAdv', 'filterTypeAdv', 'filterLeasingAdv'].forEach(id => {
+        if ($(id)) $(id).value = 'ALL';
+      });
+      updateAdvancedFilterBadge();
+      dashboardUI.renderDashboard();
+    });
+
     $('refreshButton').addEventListener('click', () => refreshAll());
     $('retryConnection').addEventListener('click', () => refreshAll());
 
+    $('insightActionBtn').addEventListener('click', () => {
+      if (!state.lastData) return;
+      const priorityRows = state.lastData.radar.items
+        .filter(i => i.readyToDo || i.isAged || i.leasing)
+        .map(i => i.row);
+      dashboardUI.openTransactionList('Prioritas Tindak Lanjut Hari Ini', priorityRows, null, $('insightActionBtn'));
+    });
+
+    $('inspectUnverifiedYear').addEventListener('click', () => {
+      if (state.lastData) {
+        dashboardUI.openTransactionList('SPK Tahun Tidak Terverifikasi', state.lastData.unverifiedYearRows, null, $('inspectUnverifiedYear'));
+      }
+    });
+
+    $('unverifiedSourceBtn').addEventListener('click', () => {
+      if (state.lastData) {
+        dashboardUI.openTransactionList('Sumber Prospek Perlu Verifikasi', state.lastData.unverifiedSourceRows, null, $('unverifiedSourceBtn'));
+      }
+    });
+
+    $('kpiSpkButton').addEventListener('click', e => {
+      if (state.lastData) dashboardUI.openTransactionList('SPK Resmi (VALID + DO)', state.lastData.spkRows, null, e.currentTarget);
+    });
+    $('kpiDoButton').addEventListener('click', e => {
+      if (state.lastData) dashboardUI.openTransactionList('Realisasi DO', state.lastData.doRows, null, e.currentTarget);
+    });
+    $('kpiOsButton').addEventListener('click', e => {
+      if (state.lastData) dashboardUI.openTransactionList('Outstanding SPK Aktif', state.lastData.radar.items.map(i => i.row), null, e.currentTarget);
+    });
+    $('kpiMscpButton').addEventListener('click', e => {
+      if (state.lastData) {
+        const p = state.lastData.pricing;
+        dashboardUI.openTransactionList(
+          'DO Kredit ACC & Non-ACC',
+          state.lastData.pricingRows.filter(r => ['acc', 'nonacc'].includes(classifyLeasing(r))),
+          fmt(p.acc) + ' ACC · ' + fmt(p.nonacc) + ' non-ACC · MSCP ' + pct(p.mscp),
+          e.currentTarget
+        );
+      }
+    });
+
+    [['radarAll', 'all'], ['radarReady', 'ready_do'], ['radarLeasingFilter', 'leasing'], ['radarStockFilter', 'stock']].forEach(([id, key]) => {
+      $(id).addEventListener('click', () => dashboardUI.setRadarFilter(key));
+    });
     $('radarToggle').addEventListener('click', () => {
       if (state.lastData) {
         state.radarExpanded = !state.radarExpanded;
         dashboardUI.renderRadar(state.lastData);
       }
     });
-    [['radarAll', 'all'], ['radarLeasingFilter', 'leasing'], ['radarStockFilter', 'stock']].forEach(([id, key]) => {
-      $(id).addEventListener('click', () => dashboardUI.setRadarFilter(key));
-    });
 
-    $('kpiSpkButton').addEventListener('click', event => {
-      if (state.lastData) {
-        dashboardUI.openTransactionList('Total SPK (Aktif, non-CANCEL)', state.lastData.spkRows || state.lastData.rows, null, event.currentTarget);
-      }
-    });
-    $('kpiDoButton').addEventListener('click', event => {
-      if (state.lastData) {
-        dashboardUI.openTransactionList('Total DO', state.lastData.rows.filter(row => statusOf(row) === 'DO'), null, event.currentTarget);
-      }
-    });
-    $('kpiOsButton').addEventListener('click', event => {
-      if (state.lastData) {
-        dashboardUI.openTransactionList('Outstanding SPK', state.lastData.radar.items.map(item => item.row), null, event.currentTarget);
-      }
-    });
-    $('kpiMscpButton').addEventListener('click', event => {
-      if (state.lastData) {
-        const p = state.lastData.pricing;
-        const baseRows = state.lastData.pricingRows || state.lastData.rows;
-        dashboardUI.openTransactionList(
-          'Transaksi kredit ACC & non-ACC (' + (p.basis || 'DO') + ')',
-          baseRows.filter(row => ['acc', 'nonacc'].includes(classifyLeasing(row))),
-          fmt(p.acc) + ' ACC · ' + fmt(p.nonacc) + ' non-ACC · MSCP ' + pct(p.mscp),
-          event.currentTarget
-        );
-      }
-    });
-
-    $('closeDrawer').addEventListener('click', dashboardUI.closeDetailDrawer);
-    $('dismissDrawer').addEventListener('click', dashboardUI.closeDetailDrawer);
-    $('detailDrawer').addEventListener('cancel', event => {
-      event.preventDefault();
-      dashboardUI.closeDetailDrawer();
-    });
-    $('detailDrawer').addEventListener('close', dashboardUI.finishDrawerClose);
-    $('drawerBack').addEventListener('click', () => {
-      if (state.drawerHistory.length > 1) {
-        state.drawerHistory.pop();
-        dashboardUI.renderDrawer();
-        $('closeDrawer').focus();
-      }
+    $('spkOsSearch').addEventListener('input', () => {
+      if (state.lastData) dashboardUI.renderSpkOsTable(state.lastData);
     });
 
     $('peopleTableHead').querySelectorAll('[data-sort]').forEach(th => {
@@ -642,41 +589,48 @@
         const key = th.dataset.sort;
         state.sort = {
           key,
-          direction: state.sort.key === key ? -state.sort.direction : (['spk', 'do', 'targetDo'].includes(key) ? -1 : 1)
+          direction: state.sort.key === key ? -state.sort.direction : (['spk', 'do', 'targetDo', 'ach'].includes(key) ? -1 : 1)
         };
         if (state.lastData) dashboardUI.renderPeople(state.lastData);
       });
     });
 
-    $('downloadMonitoring').addEventListener('click', event => {
-      downloadExcel('monitoring', dashboardUI.currentFilter(), $('keepSpk').checked, event.currentTarget);
+    $('closeDrawer').addEventListener('click', dashboardUI.closeDetailDrawer);
+    $('dismissDrawer').addEventListener('click', dashboardUI.closeDetailDrawer);
+    $('detailDrawer').addEventListener('cancel', e => { e.preventDefault(); dashboardUI.closeDetailDrawer(); });
+    $('detailDrawer').addEventListener('close', dashboardUI.finishDrawerClose);
+    $('drawerBack').addEventListener('click', () => {
+      if (state.drawerHistory.length > 1) {
+        state.drawerHistory.pop();
+        dashboardUI.renderDrawer();
+      }
     });
-    $('downloadOsr').addEventListener('click', event => {
-      downloadExcel('osr', dashboardUI.currentFilter(), $('keepSpk').checked, event.currentTarget);
+
+    $('downloadMonitoring').addEventListener('click', e => {
+      downloadExcel('monitoring', dashboardUI.currentFilter(), $('keepSpk').checked, e.currentTarget);
+    });
+    $('downloadOsr').addEventListener('click', e => {
+      downloadExcel('osr', dashboardUI.currentFilter(), $('keepSpk').checked, e.currentTarget);
     });
 
     $('searchSales').addEventListener('input', masterUI.renderSalesEditor);
     $('addSalesBtn').addEventListener('click', masterUI.openSalesModal);
     $('closeSalesModal').addEventListener('click', masterUI.closeSalesModal);
     $('cancelSalesModal').addEventListener('click', masterUI.closeSalesModal);
-    $('salesModal').addEventListener('cancel', event => {
-      event.preventDefault();
-      masterUI.closeSalesModal();
-    });
-    $('salesModal').addEventListener('close', () => {
-      document.body.style.overflow = '';
-      $('addSalesBtn').focus();
-    });
+    $('salesModal').addEventListener('cancel', e => { e.preventDefault(); masterUI.closeSalesModal(); });
+    $('salesModal').addEventListener('close', () => { document.body.style.overflow = ''; $('addSalesBtn').focus(); });
     $('salesForm').addEventListener('submit', masterUI.handleNewSales);
     $('saveMasterBtn').addEventListener('click', masterUI.handleSaveMaster);
 
-    global.addEventListener('beforeunload', event => {
+    global.addEventListener('beforeunload', e => {
       if (state.dirty || state.saving) {
-        event.preventDefault();
-        event.returnValue = '';
+        e.preventDefault();
+        e.returnValue = '';
       }
     });
   }
+
+  let authCtrl = null;
 
   function handleLogout() {
     state.user = null;
@@ -684,41 +638,41 @@
     state.masterReady = false;
     state.rowsReady = false;
     state.rows = [];
-    state.dashboardSalesTargets = null;
-    state.dashboardConfig = null;
     state.lastData = null;
-    if (logsUI && typeof logsUI.resetForBranch === 'function') {
-      logsUI.resetForBranch();
-    }
+    $('appShell').hidden = true;
+    if (authCtrl) authCtrl.showGate();
   }
 
   function handleAuthenticated(user) {
     state.user = user;
-    syncBranchHeader();
+    $('appShell').hidden = false;
+    $('sidebarUserName').textContent = user.nama || 'Kepala Cabang';
+    $('sidebarUserRole').textContent = user.role + ' · D660';
+    refreshIcons();
     refreshAll(false);
-    if (state.tab === 'logs') logsUI.ensureLoaded();
   }
 
   function init() {
+    restoreUiPreferences();
     const defaults = periodDefaults();
-    syncBranchHeader();
     fillSelect($('filterMonth'), MONTHS, defaults.month);
     fillSelect($('filterYear'), YEARS, defaults.year);
-    syncAreaFilterOptions(null);
+    syncAdvancedFilterOptions(null);
     bindEvents();
     logsUI.init();
     masterUI.renderMaster();
     refreshIcons();
-    global.addEventListener('load', () => {
-      refreshIcons();
-      if (state.lastData && state.tab === 'dashboard') dashboardUI.renderProduct(state.lastData);
-    }, { once: true });
 
-    mountLoginGate({
+    $('signOutBtn').addEventListener('click', () => {
+      clearSession();
+      handleLogout();
+    });
+
+    authCtrl = mountLoginGate({
       gateEl: $('authGate'),
-      mainEl: $('appMain'),
-      headerControlsEl: $('headerControls'),
-      userChipEl: $('userChip'),
+      mainEl: $('appShell'),
+      headerControlsEl: null,
+      userChipEl: null,
       requiredRole: 'ADMIN',
       onAuthenticated: handleAuthenticated,
       onLogout: handleLogout
