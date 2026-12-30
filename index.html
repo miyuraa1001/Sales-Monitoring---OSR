@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="theme-color" content="#F8FAFC">
-  <title>Sales Monitoring &amp; OSR — DSO Lampung A. Yani (D660)</title>
+  <title>Sales Monitoring &amp; OSR — Astra Daihatsu Lampung</title>
 
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -19,71 +19,86 @@
   <script defer src="js/shared/utils.js"></script>
   <script defer src="js/shared/auth.js"></script>
 </head>
-<body>
-  <header class="app-header">
-    <div class="portal-shell portal-header">
-      <div class="brand-lockup">
-        <div class="brand-logo" aria-label="Daihatsu" role="img">
+<body class="portal-body font-sans antialiased">
+  <main class="login-stage">
+    <div class="login-frame">
+      <!-- Panel Kiri: Identitas & Ringkasan Sistem -->
+      <aside class="login-brand-panel" aria-label="Informasi sistem">
+        <div class="login-logo-pill" aria-label="Daihatsu" role="img">
           <img class="brand-symbol" src="assets/images/daihatsu-symbol.png" alt="" aria-hidden="true">
           <img class="brand-wordmark" src="assets/images/daihatsu-wordmark.png" alt="" aria-hidden="true">
         </div>
-        <span class="brand-divider" aria-hidden="true"></span>
-        <div class="min-w-0">
-          <h1 class="brand-title">Sales Monitoring &amp; OSR</h1>
-          <p class="brand-subtitle">D660 Lampung A. Yani &amp; D664 Lampung Timur</p>
+
+        <div class="login-brand-copy">
+          <span class="login-kicker">Astra Daihatsu Lampung</span>
+          <h1 class="login-brand-title">Sales Monitoring &amp; OSR</h1>
+          <p class="login-brand-subtitle">Sistem terpadu pencatatan SPK harian, pemantauan progress hingga DO, serta pelaporan OSR bulanan.</p>
+
+          <div class="login-features">
+            <div class="login-feature">
+              <span class="login-feature-icon"><i data-lucide="bar-chart-3" aria-hidden="true"></i></span>
+              <div>
+                <p class="login-feature-title">Executive Monitoring (Admin)</p>
+                <p class="login-feature-desc">Pantau KPI cabang, MSCP ACC, input Log OSR, dan export Excel D660 &amp; D664.</p>
+              </div>
+            </div>
+            <div class="login-feature">
+              <span class="login-feature-icon"><i data-lucide="clipboard-check" aria-hidden="true"></i></span>
+              <div>
+                <p class="login-feature-title">Portal Supervisor (SPV)</p>
+                <p class="login-feature-desc">Input SPK baru dan update progress transaksi tim Anda secara terpisah.</p>
+              </div>
+            </div>
+          </div>
         </div>
-      </div>
+
+        <div class="login-branches-foot" aria-label="Cabang terhubung">
+          <span class="branch-tag"><span class="branch-tag-dot" aria-hidden="true"></span>D660 Lampung A. Yani</span>
+          <span class="branch-tag"><span class="branch-tag-dot" aria-hidden="true"></span>D664 Lampung Timur</span>
+        </div>
+      </aside>
+
+      <!-- Panel Kanan: Form Login 1 Kolom NPK -->
+      <section class="login-form-panel" aria-label="Masuk dengan NPK">
+        <div class="login-form-head">
+          <span class="auth-badge"><i data-lucide="shield-check" aria-hidden="true"></i><span>Login Terpadu</span></span>
+          <h2 class="login-form-title">Masuk dengan NPK</h2>
+          <p class="login-form-desc">Masukkan NPK Anda. Sistem akan otomatis membuka portal sesuai cabang dan peran Anda.</p>
+        </div>
+
+        <div id="activeSessionBox" class="login-session-box" hidden>
+          <div class="login-session-copy">
+            <p class="login-session-label">Sesi terakhir aktif</p>
+            <p id="activeSessionName" class="login-session-user"></p>
+          </div>
+          <a id="activeSessionLink" href="#" class="btn btn-secondary" style="height:34px; padding:0 12px; font-size:12px;">Lanjutkan</a>
+        </div>
+
+        <form id="portalLoginForm" class="auth-form" style="margin-top:0;" autocomplete="off">
+          <div id="portalLoginError" class="auth-error" role="alert" hidden></div>
+          <div class="field">
+            <label class="field-label" for="portalNpkInput">NPK Anda</label>
+            <div class="login-input-wrap">
+              <span class="login-input-icon"><i data-lucide="id-card" aria-hidden="true"></i></span>
+              <input id="portalNpkInput" name="npk" type="text" inputmode="numeric" class="field-control" placeholder="Contoh: 51171" required autofocus>
+            </div>
+          </div>
+          <button id="portalLoginBtn" type="submit" class="btn btn-primary auth-submit">
+            <i data-lucide="log-in" aria-hidden="true"></i>
+            <span>Masuk</span>
+          </button>
+        </form>
+
+        <p id="portalDemoHint" class="auth-demo-hint" hidden>
+          <strong>Mode Demo (Offline):</strong> NPK <code>51171</code> (Admin), <code>15728</code> / <code>53053</code> (SPV D660), <code>54390</code> (SPV D664).
+        </p>
+
+        <p class="login-foot-note">
+          <i data-lucide="lock" aria-hidden="true"></i>
+          <span>Akses dibatasi berdasarkan NPK yang terdaftar di Master Data cabang.</span>
+        </p>
+      </section>
     </div>
-  </header>
-
-  <main class="portal-shell portal-main">
-    <section class="portal-hero">
-      <h2 class="portal-title">Masuk dengan NPK Anda</h2>
-      <p class="portal-description">Sistem akan otomatis mengarahkan Anda ke Executive Monitoring (Admin) atau Portal SPV sesuai cabang dan peran Anda.</p>
-    </section>
-
-    <section class="card" style="padding: 24px; margin-bottom: 24px; max-width: 460px;" aria-label="Login cepat dengan NPK">
-      <form id="portalLoginForm" class="auth-form" style="margin-top: 0;" autocomplete="off">
-        <div id="portalLoginError" class="auth-error" role="alert" hidden></div>
-        <div class="field">
-          <label class="field-label" for="portalNpkInput">NPK Anda</label>
-          <input id="portalNpkInput" name="npk" type="text" inputmode="numeric" class="field-control" placeholder="Masukkan NPK Anda" required autofocus>
-        </div>
-        <button id="portalLoginBtn" type="submit" class="btn btn-primary auth-submit">
-          <i data-lucide="log-in" aria-hidden="true"></i>
-          <span>Masuk</span>
-        </button>
-      </form>
-      <p id="portalDemoHint" class="auth-demo-hint" hidden>
-        <strong>Mode Demo (Offline):</strong> NPK <code>51171</code> (Admin), <code>15728</code> / <code>53053</code> (SPV D660), <code>54390</code> (SPV D664).
-      </p>
-    </section>
-
-    <section class="portal-grid" aria-label="Daftar portal">
-      <a href="admin.html" class="card portal-card">
-        <div class="portal-card-head">
-          <span class="portal-icon"><i data-lucide="bar-chart-3" aria-hidden="true"></i></span>
-        </div>
-        <div>
-          <h3 class="portal-card-title">Executive Monitoring (Admin)</h3>
-          <p class="portal-card-desc">Pantau KPI SPK/DO, Outstanding SPK, performa sales, komposisi leasing MSCP ACC, export Excel, dan kelola master data.</p>
-        </div>
-        <span class="portal-card-cta">Buka Executive Monitoring <i data-lucide="arrow-right" aria-hidden="true"></i></span>
-      </a>
-
-      <a href="spv.html" class="card portal-card">
-        <div class="portal-card-head">
-          <span class="portal-icon"><i data-lucide="clipboard-check" aria-hidden="true"></i></span>
-        </div>
-        <div>
-          <h3 class="portal-card-title">Portal SPV</h3>
-          <p class="portal-card-desc">Input data SPK baru, cari dan filter daftar SPK per bulan, serta perbarui status progress transaksi hingga Delivery Order (DO).</p>
-        </div>
-        <span class="portal-card-cta">Buka Portal SPV <i data-lucide="arrow-right" aria-hidden="true"></i></span>
-      </a>
-    </section>
-
-    <p class="portal-note">Saat backend Google Apps Script belum dihubungkan, aplikasi berjalan otomatis dalam Mode Demo menggunakan data contoh.</p>
   </main>
 
   <script>
@@ -99,7 +114,19 @@
       var btn = document.getElementById('portalLoginBtn');
       var errBox = document.getElementById('portalLoginError');
       var hint = document.getElementById('portalDemoHint');
+      var sessionBox = document.getElementById('activeSessionBox');
+      var sessionName = document.getElementById('activeSessionName');
+      var sessionLink = document.getElementById('activeSessionLink');
+
       if (hint) hint.hidden = !App.Config.DEMO_MODE;
+
+      // Tampilkan pintasan jika sudah ada sesi login sebelumnya
+      var existing = App.Auth.getSession();
+      if (existing && sessionBox && sessionName && sessionLink) {
+        sessionName.textContent = existing.nama + ' (' + existing.role + ' · ' + existing.branch + ')';
+        sessionLink.href = existing.role === 'ADMIN' ? 'admin.html' : 'spv.html';
+        sessionBox.hidden = false;
+      }
 
       var busy = false;
       input.addEventListener('input', function () { errBox.hidden = true; });

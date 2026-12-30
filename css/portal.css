@@ -1,118 +1,305 @@
 /* ==========================================================================
-   Portal Launcher (index.html) — DSO Lampung A. Yani (D660)
+   Portal Login (index.html) — Enterprise Split-Card Layout
    ========================================================================== */
 
-.portal-shell {
-  width: min(100%, 960px);
-  margin: 0 auto;
-  padding-inline: 16px;
-}
-
-.portal-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  padding-block: 16px;
-}
-
-.brand-logo .brand-symbol { width: 37px; height: auto; }
-.brand-logo .brand-wordmark { width: 94px; height: auto; }
-.brand-divider { height: 34px; width: 1px; background: var(--border); flex: 0 0 1px; }
-
-.portal-main {
-  padding-block: 36px 56px;
-}
-
-.portal-hero {
-  margin-bottom: 28px;
-}
-
-.portal-title {
-  font-size: clamp(24px, 3vw, 32px);
-  font-weight: 700;
-  letter-spacing: -.04em;
-  line-height: 1.2;
-}
-
-.portal-description {
-  margin-top: 8px;
-  font-size: 14px;
-  color: var(--muted);
-  max-width: 620px;
-}
-
-.portal-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 16px;
-}
-
-.portal-card {
+body.portal-body {
+  min-height: 100vh;
   display: flex;
   flex-direction: column;
-  gap: 14px;
-  padding: 22px;
-  text-decoration: none;
-  color: inherit;
-  transition: border-color .15s ease, box-shadow .15s ease, transform .15s ease;
+  background:
+    radial-gradient(circle at 0% 0%, rgba(217, 17, 29, .05) 0%, transparent 42%),
+    radial-gradient(circle at 100% 100%, rgba(15, 23, 42, .04) 0%, transparent 46%),
+    var(--background);
 }
 
-.portal-card:hover {
-  border-color: #FECACA;
-  box-shadow: 0 8px 24px rgba(15, 23, 42, .06);
-  transform: translateY(-1px);
+.login-stage {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px 16px;
 }
 
-.portal-card-head {
+.login-frame {
+  width: min(100%, 880px);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  overflow: hidden;
+  box-shadow: 0 20px 50px rgba(15, 23, 42, .08);
+}
+
+/* Left Brand Panel */
+.login-brand-panel {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 28px;
+  padding: 32px 28px;
+  background: linear-gradient(155deg, #0F172A 0%, #1E293B 68%, #2B1218 100%);
+  color: #F8FAFC;
+}
+
+.login-brand-panel::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 3px;
+  background: var(--accent);
+}
+
+.login-logo-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  width: fit-content;
+  padding: 8px 14px;
+  border-radius: 10px;
+  background: #FFFFFF;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, .18);
+}
+
+.login-logo-pill .brand-symbol {
+  width: 28px;
+  height: auto;
+  display: block;
+}
+
+.login-logo-pill .brand-wordmark {
+  width: 78px;
+  height: auto;
+  display: block;
+}
+
+.login-brand-copy {
+  display: grid;
+  gap: 10px;
+}
+
+.login-kicker {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  color: #FCA5A5;
+}
+
+.login-brand-title {
+  font-size: clamp(22px, 2.6vw, 28px);
+  font-weight: 700;
+  letter-spacing: -.03em;
+  line-height: 1.2;
+  color: #FFFFFF;
+}
+
+.login-brand-subtitle {
+  font-size: 13px;
+  line-height: 1.6;
+  color: #CBD5E1;
+}
+
+.login-features {
+  display: grid;
+  gap: 12px;
+  margin-top: 4px;
+  padding-top: 18px;
+  border-top: 1px solid rgba(255, 255, 255, .1);
+}
+
+.login-feature {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.login-feature-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, .08);
+  color: #FCA5A5;
+  flex: 0 0 30px;
+}
+
+.login-feature-icon svg {
+  width: 15px;
+  height: 15px;
+}
+
+.login-feature-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: #F8FAFC;
+  line-height: 1.3;
+}
+
+.login-feature-desc {
+  font-size: 11px;
+  color: #94A3B8;
+  margin-top: 2px;
+  line-height: 1.45;
+}
+
+.login-branches-foot {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.branch-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, .08);
+  border: 1px solid rgba(255, 255, 255, .12);
+  font-size: 11px;
+  font-weight: 500;
+  color: #E2E8F0;
+}
+
+.branch-tag-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #F87171;
+}
+
+/* Right Form Panel */
+.login-form-panel {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 36px 28px;
+  background: var(--surface);
+}
+
+.login-form-head {
+  margin-bottom: 22px;
+}
+
+.login-form-title {
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: -.03em;
+  color: var(--text);
+  line-height: 1.25;
+}
+
+.login-form-desc {
+  margin-top: 6px;
+  font-size: 13px;
+  color: var(--muted);
+  line-height: 1.55;
+}
+
+.login-session-box {
+  margin-bottom: 18px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  border: 1px solid #E2E8F0;
+  background: #F8FAFC;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
 }
 
-.portal-icon {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 42px;
-  height: 42px;
-  border-radius: 8px;
-  background: var(--accent-soft);
-  color: var(--accent);
-  border: 1px solid #FECACA;
+.login-session-box[hidden] {
+  display: none;
 }
 
-.portal-card-title {
-  font-size: 17px;
-  font-weight: 700;
-  letter-spacing: -.02em;
+.login-session-copy {
+  min-width: 0;
 }
 
-.portal-card-desc {
-  font-size: 13px;
+.login-session-label {
+  font-size: 11px;
   color: var(--muted);
-  line-height: 1.55;
 }
 
-.portal-card-cta {
-  margin-top: auto;
-  padding-top: 6px;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
+.login-session-user {
   font-size: 13px;
   font-weight: 600;
-  color: var(--accent);
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
-.portal-note {
-  margin-top: 24px;
-  font-size: 12px;
+.login-input-wrap {
+  position: relative;
+}
+
+.login-input-icon {
+  position: absolute;
+  left: 13px;
+  top: 50%;
+  transform: translateY(-50%);
   color: var(--muted);
+  pointer-events: none;
+  display: inline-flex;
 }
 
-@media (min-width: 640px) {
-  .portal-shell { padding-inline: 24px; }
-  .portal-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.login-input-wrap .field-control {
+  padding-left: 40px;
+  height: 46px;
+  font-size: 15px;
+  font-weight: 500;
+  letter-spacing: .04em;
+  border-radius: 10px;
+}
+
+.login-form-panel .auth-submit {
+  height: 46px;
+  border-radius: 10px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.login-foot-note {
+  margin-top: 20px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+  font-size: 11px;
+  color: var(--muted);
+  line-height: 1.5;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.login-foot-note svg {
+  width: 14px;
+  height: 14px;
+  flex: 0 0 14px;
+  color: #64748B;
+}
+
+@media (min-width: 768px) {
+  .login-stage {
+    padding: 32px 24px;
+  }
+
+  .login-frame {
+    grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
+    min-height: 460px;
+  }
+
+  .login-brand-panel {
+    padding: 40px 36px;
+  }
+
+  .login-form-panel {
+    padding: 44px 40px;
+  }
 }
