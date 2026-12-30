@@ -40,14 +40,19 @@
   const YEARS = ['2025', '2026', '2027', '2028', '2029', '2030'];
   const AREAS = BRANCHES[DEFAULT_BRANCH].areas;
   const GRADES = ['C3', 'S3', 'S2', 'S1', 'S0'];
-  const STATUSES = ['PENDING', 'VALID', 'DO', 'CANCEL'];
+  const STATUSES = ['PENDING', 'VALID', 'APPROVE', 'DO', 'CANCEL'];
 
-  // Aturan bisnis default (sinkron dengan CONFIG di Code.gs)
+  // Aturan bisnis resmi D660 (sinkron dengan CONFIG di Code.gs)
   const BUSINESS_RULES = {
-    spkExcludeStatus: ['CANCEL'],
+    spkIncludeStatus: ['VALID', 'APPROVE', 'DO'],
+    spkExcludeStatus: ['PENDING', 'CANCEL'],
+    outstandingStatuses: ['PENDING', 'VALID', 'APPROVE'],
     doStatus: 'DO',
     pricingBasisStatus: 'DO',
-    mscpDenominator: 'CREDIT'
+    mscpDenominator: 'CREDIT',
+    mscpTargetPct: 60,
+    agingThresholdDays: 14,
+    enableMultiBranch: false // Sembunyikan switcher D664 sementara; set true saat DB D664 siap
   };
 
   // 10 tipe mobil standar + baris khusus untuk Log_Market
@@ -68,17 +73,19 @@
   const STORAGE_KEYS = {
     activeBranch: 'd660_active_branch_v1',
     authSession: 'd660_auth_session_v1',
+    sidebarCollapsed: 'd660_sidebar_collapsed_v1',
+    themeMode: 'd660_theme_mode_v1',
     adminDemoMaster: 'd660_admin_demo_master_v2',
     adminDemoLogs: 'd660_admin_demo_logs_v1',
     spvDemoSpk: 'd660_spv_demo_spk_v2'
   };
 
-  // Data user contoh khusus Mode Demo (file:// offline)
+  // Data user contoh khusus Mode Demo (file:// offline) — PIN demo: 123456
   const DEMO_USERS = [
-    { nama: 'BAKERAN', npk: '51171', cabang: 'D660', branch: 'D660', role: 'ADMIN', teamSf: '' },
-    { nama: 'MUNASIR STP', npk: '15728', cabang: 'D660', branch: 'D660', role: 'SPV', teamSf: 'TEAM MUNASIR' },
-    { nama: 'LIKO NOUR FAJAR', npk: '53053', cabang: 'D660', branch: 'D660', role: 'SPV', teamSf: 'LIKO' },
-    { nama: 'YOUSUF RAYYAN DWI SADEWO', npk: '54390', cabang: 'D664', branch: 'D664', role: 'SPV', teamSf: 'TEAM LAMTIM 1' }
+    { nama: 'BAKERAN', npk: '51171', pin: '123456', cabang: 'D660', branch: 'D660', role: 'ADMIN', teamSf: '', statusAktif: 'AKTIF' },
+    { nama: 'MUNASIR STP', npk: '15728', pin: '123456', cabang: 'D660', branch: 'D660', role: 'SPV', teamSf: 'TEAM MUNASIR', statusAktif: 'AKTIF' },
+    { nama: 'LIKO NOUR FAJAR', npk: '53053', pin: '123456', cabang: 'D660', branch: 'D660', role: 'SPV', teamSf: 'LIKO', statusAktif: 'AKTIF' },
+    { nama: 'YOUSUF RAYYAN DWI SADEWO', npk: '54390', pin: '123456', cabang: 'D664', branch: 'D664', role: 'SPV', teamSf: 'TEAM LAMTIM 1', statusAktif: 'AKTIF' }
   ];
 
   const COMMON_LEASING = [
@@ -136,7 +143,7 @@
     return txList.map((item, index) => {
       const sales = salesList[item[1]];
       return {
-        idSpk: branchCode + '-DEMO-202601-' + String(index + 1).padStart(3, '0'),
+        idSpk: branchCode + '-DEMO-2026-' + String(index + 1).padStart(3, '0'),
         namaCustomer: item[0],
         sales: sales.nama,
         sf: sales.team,
@@ -151,8 +158,9 @@
         sumberProspek: item[8],
         infoTerakhir: item[9],
         tgl: item[10],
-        bulan: 'JANUARI',
-        tahun: '2026',
+        bulan: item[11] || 'DESEMBER',
+        tahun: item[12] || '2026',
+        tglDo: item[13] || '',
         warna: ['PUTIH', 'HITAM', 'SILVER'][index % 3],
         nik: '2026',
         dpDisetujui: item[4] === 'CASH' ? '' : '15000000'
@@ -161,18 +169,28 @@
   }
 
   const DEMO_ROWS = buildDemoRows('D660', DEMO_SALES, [
-    ['Budi Santoso', 0, 'SIGRA', '1.2 R MT', 'ACC', 'DO', 'SELESAI', 'DELIVERED', 'WALK IN', 'Unit sudah diserahterimakan.', '03/01/2026'],
-    ['Ratna Wulandari', 0, 'TERIOS', 'R AT', 'ADIRA', 'PENDING', 'SURVEY', 'READY STOCK', 'FB ADS', 'Survey alamat rumah dijadwalkan ulang.', '04/01/2026'],
-    ['Hendra Saputra', 0, 'XENIA', '1.3 R CVT', 'CASH', 'DO', 'SELESAI', 'DELIVERED', 'REFERENSI', 'Pelunasan dan serah terima selesai.', '05/01/2026'],
-    ['Dewi Anggraini', 1, 'AYLA', '1.2 R CVT', 'ACC', 'PENDING', 'PENGAJUAN', 'READY STOCK', 'GOOGLE ADS', 'Melengkapi dokumen penghasilan.', '06/01/2026'],
-    ['Agus Firmansyah', 1, 'SIGRA', '1.2 X MT', 'DFS', 'VALID', 'APPROVE', 'INDEN', 'WALK IN', 'Menunggu alokasi warna putih.', '08/01/2026'],
-    ['Rahmat Hidayat', 2, 'GM PU', 'PU 1.5', 'BCA', 'DO', 'SELESAI', 'DELIVERED', 'DATABASE', 'Serah terima ke customer usaha.', '09/01/2026'],
-    ['Yuni Kartika', 2, 'ROCKY', '1.2 X CVT', 'ACC', 'PENDING', 'SURVEY', 'INDEN', 'FB ADS', 'Survey ulang dan menunggu alokasi unit.', '11/01/2026'],
-    ['Sari Puspita', 3, 'XENIA', '1.5 R CVT', 'ADIRA', 'VALID', 'APPROVE', 'READY STOCK', 'WEB', 'Konfirmasi jadwal pelunasan DP.', '12/01/2026'],
-    ['Eko Prabowo', 3, 'TERIOS', 'X MT', 'CASH', 'CANCEL', 'BATAL', 'READY STOCK', 'WALK IN', 'Customer membatalkan pemesanan.', '14/01/2026'],
-    ['Iwan Gunawan', 4, 'SIGRA', '1.2 R AT', 'ACC', 'DO', 'SELESAI', 'DELIVERED', 'RO', 'BAST sudah ditandatangani.', '16/01/2026'],
-    ['Fitri Handayani', 4, 'AYLA', '1.0 X MT', 'OTO', 'PENDING', 'ANALISA KREDIT', 'READY STOCK', 'YT', 'Menunggu keputusan kredit.', '18/01/2026'],
-    ['Arif Nugroho', 5, 'GM MB', 'MB 1.3', 'CASH', 'VALID', 'SIAP DO', 'INDEN', 'DATABASE', 'Unit inden, estimasi alokasi akhir bulan.', '21/01/2026']
+    // Bulan Desember 2026 (N)
+    ['Budi Santoso', 0, 'SIGRA', '1.2 R MT', 'ACC', 'DO', 'SELESAI', 'DELIVERED', 'WALK IN', 'Unit sudah diserahterimakan.', '02/12/2026', 'DESEMBER', '2026', '05/12/2026'],
+    ['Hendra Saputra', 0, 'XENIA', '1.3 R CVT', 'CASH', 'DO', 'SELESAI', 'DELIVERED', 'REFERENSI', 'Pelunasan dan serah terima selesai.', '04/12/2026', 'DESEMBER', '2026', '08/12/2026'],
+    ['Rahmat Hidayat', 2, 'GM PU', 'PU 1.5', 'ACC', 'DO', 'SELESAI', 'DELIVERED', 'DATABASE', 'Serah terima ke customer usaha.', '06/12/2026', 'DESEMBER', '2026', '10/12/2026'],
+    ['Iwan Gunawan', 4, 'SIGRA', '1.2 R AT', 'ACC', 'DO', 'SELESAI', 'DELIVERED', 'RO', 'BAST sudah ditandatangani.', '09/12/2026', 'DESEMBER', '2026', '14/12/2026'],
+    ['Lina Marlina', 1, 'AYLA', '1.2 R CVT', 'ADIRA', 'DO', 'SELESAI', 'DELIVERED', 'FB ADS', 'Serah terima di showroom A. Yani.', '12/12/2026', 'DESEMBER', '2026', '16/12/2026'],
+    ['Darmawan Putra', 3, 'TERIOS', 'R AT', 'ACC', 'DO', 'SELESAI', 'DELIVERED', 'GOOGLE ADS', 'Unit telah dikirim.', '15/12/2026', 'DESEMBER', '2026', '19/12/2026'],
+    ['Sari Puspita', 3, 'XENIA', '1.5 R CVT', 'ACC', 'APPROVE', 'APPROVE', 'READY STOCK', 'WEB', 'Unit siap kirim, konfirmasi jadwal BAST.', '10/12/2026', 'DESEMBER', '2026', ''],
+    ['Agus Firmansyah', 1, 'SIGRA', '1.2 X MT', 'DFS', 'VALID', 'APPROVE', 'READY STOCK', 'WALK IN', 'PO terbit, unit ready di gudang.', '11/12/2026', 'DESEMBER', '2026', ''],
+    ['Arif Nugroho', 5, 'GM MB', 'MB 1.3', 'CASH', 'VALID', 'SIAP DO', 'INDEN', 'DATABASE', 'Menunggu alokasi warna putih.', '14/12/2026', 'DESEMBER', '2026', ''],
+    ['Ratna Wulandari', 0, 'TERIOS', 'R AT', 'ADIRA', 'PENDING', 'SURVEY', 'READY STOCK', 'FB ADS', 'Survey alamat rumah dijadwalkan ulang.', '08/12/2026', 'DESEMBER', '2026', ''],
+    ['Dewi Anggraini', 1, 'AYLA', '1.2 R CVT', 'ACC', 'PENDING', 'PENGAJUAN', 'READY STOCK', 'WIRASWASTA', 'Melengkapi dokumen penghasilan.', '16/12/2026', 'DESEMBER', '2026', ''],
+    ['Eko Prabowo', 3, 'TERIOS', 'X MT', 'CASH', 'CANCEL', 'BATAL', 'READY STOCK', 'WALK IN', 'Customer membatalkan pemesanan.', '13/12/2026', 'DESEMBER', '2026', ''],
+    // Bulan November 2026 (N-1) termasuk 2 carry-over Outstanding
+    ['Yuni Kartika', 2, 'ROCKY', '1.2 X CVT', 'ACC', 'PENDING', 'SURVEY', 'INDEN', 'FB ADS', 'Carry-over Nov: survey ulang & inden.', '18/11/2026', 'NOVEMBER', '2026', ''],
+    ['Fitri Handayani', 4, 'AYLA', '1.0 X MT', 'OTO', 'VALID', 'APPROVE', 'READY STOCK', 'YT', 'Carry-over Nov: PO approve, tunggu pelunasan DP.', '22/11/2026', 'NOVEMBER', '2026', ''],
+    ['Rudi Hartono', 0, 'SIGRA', '1.2 R MT', 'ACC', 'DO', 'SELESAI', 'DELIVERED', 'WALK IN', 'Selesai November.', '05/11/2026', 'NOVEMBER', '2026', '10/11/2026'],
+    ['Siti Aminah', 1, 'XENIA', '1.3 X MT', 'ADIRA', 'DO', 'SELESAI', 'DELIVERED', 'REFERENSI', 'Selesai November.', '12/11/2026', 'NOVEMBER', '2026', '18/11/2026'],
+    ['Tono Wijaya', 2, 'GM PU', 'PU 1.5', 'ACC', 'DO', 'SELESAI', 'DELIVERED', 'DATABASE', 'Selesai November.', '19/11/2026', 'NOVEMBER', '2026', '24/11/2026'],
+    // Bulan Oktober 2026 (N-2)
+    ['Bambang S', 0, 'TERIOS', 'X MT', 'ACC', 'DO', 'SELESAI', 'DELIVERED', 'WALK IN', 'Selesai Oktober.', '10/10/2026', 'OKTOBER', '2026', '15/10/2026'],
+    ['Maya Sari', 3, 'SIGRA', '1.2 X AT', 'BCA', 'DO', 'SELESAI', 'DELIVERED', 'RO', 'Selesai Oktober.', '16/10/2026', 'OKTOBER', '2026', '22/10/2026']
   ]);
 
   const DEMO_ROWS_D664 = buildDemoRows('D664', DEMO_SALES_D664, [

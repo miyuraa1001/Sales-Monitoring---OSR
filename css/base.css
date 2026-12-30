@@ -497,7 +497,173 @@ tbody tr:hover {
   }
 }
 
-/* Toast Notifications */
+/* Top Progress Bar (#4 — GAS Fetch Feedback) */
+.top-progress {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 3px;
+  z-index: 95;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity .18s ease;
+}
+
+.top-progress.is-active {
+  opacity: 1;
+}
+
+.top-progress-fill {
+  height: 100%;
+  width: 0;
+  background: linear-gradient(90deg, #B91C1C 0%, #EF4444 100%);
+  transition: width .24s ease-out;
+}
+
+/* Button Micro-interactions & Success Tick State (#2 & #12) */
+.btn,
+.icon-button,
+.tab-button,
+.field-control {
+  transition: background-color .16s ease, border-color .16s ease, color .16s ease, box-shadow .16s ease, transform .12s ease;
+}
+
+.btn:active:not(:disabled) {
+  transform: scale(.985);
+}
+
+.icon-button:active:not(:disabled) {
+  transform: scale(.96);
+}
+
+.btn.is-success {
+  background: #15803D !important;
+  border-color: #15803D !important;
+  color: #FFFFFF !important;
+}
+
+/* Copy-to-Clipboard Tick Button (#5) */
+.btn-copy {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 9px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color .15s ease, color .15s ease, border-color .15s ease;
+}
+
+.btn-copy:hover {
+  color: var(--text);
+  border-color: #CBD5E1;
+}
+
+.btn-copy.is-copied {
+  color: #15803D !important;
+  border-color: #BBF7D0 !important;
+  background: #F0FDF4 !important;
+}
+
+body.dark-mode .btn-copy {
+  background: #0F172A;
+  border-color: #334155;
+  color: #94A3B8;
+}
+
+body.dark-mode .btn-copy.is-copied {
+  background: rgba(21, 128, 61, .22) !important;
+  border-color: rgba(134, 239, 172, .4) !important;
+  color: #86EFAC !important;
+}
+
+.btn-copy svg {
+  width: 13px;
+  height: 13px;
+}
+
+/* Shared Skeleton Shimmer (#1 — Tables & Cards) */
+.skeleton-line {
+  display: block;
+  height: 13px;
+  border-radius: 6px;
+  background: linear-gradient(90deg, #E2E8F0 25%, #F1F5F9 50%, #E2E8F0 75%);
+  background-size: 200% 100%;
+  animation: base-shimmer 1.35s infinite linear;
+}
+
+.skeleton-line.is-sm {
+  height: 10px;
+  margin-top: 6px;
+  width: 62%;
+}
+
+.skeleton-line.is-pill {
+  height: 22px;
+  width: 72px;
+  border-radius: 999px;
+}
+
+body.dark-mode .skeleton-line {
+  background: linear-gradient(90deg, #1E293B 25%, #334155 50%, #1E293B 75%);
+  background-size: 200% 100%;
+}
+
+@keyframes base-shimmer {
+  from { background-position: 200% 0; }
+  to { background-position: -200% 0; }
+}
+
+/* Sticky Action / Save Bar (#8) */
+.sticky-save-bar {
+  position: sticky;
+  bottom: 12px;
+  z-index: 22;
+  margin-top: 16px;
+  padding: 12px 18px;
+  border-radius: 12px;
+  border: 1px solid #FECACA;
+  background: var(--surface);
+  box-shadow: 0 8px 24px rgba(15, 23, 42, .1);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.sticky-save-bar[hidden] {
+  display: none;
+}
+
+.sticky-save-copy {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--text);
+}
+
+.sticky-save-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 99px;
+  background: #D97706;
+  flex: 0 0 8px;
+}
+
+body.dark-mode .sticky-save-bar {
+  background: #111827;
+  border-color: rgba(248, 113, 113, .35);
+}
+
+/* Toast Notifications + Countdown Bar (#3) */
 .toast-region {
   position: fixed;
   right: 12px;
@@ -510,19 +676,30 @@ tbody tr:hover {
 }
 
 .toast {
+  position: relative;
+  overflow: hidden;
   display: flex;
   align-items: flex-start;
   gap: 10px;
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 8px;
-  padding: 12px;
-  box-shadow: 0 4px 18px rgba(15, 23, 42, .07);
+  border-radius: 10px;
+  padding: 12px 12px 14px;
+  box-shadow: 0 8px 24px rgba(15, 23, 42, .08);
   pointer-events: auto;
+  animation: toast-in .2s cubic-bezier(.2, .8, .2, 1) both;
+}
+
+.toast.is-leaving {
+  animation: toast-out .16s ease forwards;
 }
 
 .toast[data-type="error"] {
   border-color: #FECACA;
+}
+
+.toast[data-type="success"] {
+  border-color: #BBF7D0;
 }
 
 .toast-symbol {
@@ -532,6 +709,60 @@ tbody tr:hover {
 
 .toast[data-type="error"] .toast-symbol {
   color: var(--accent);
+}
+
+.toast[data-type="success"] .toast-symbol {
+  color: #15803D;
+}
+
+.toast-progress {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 3px;
+  transform-origin: left center;
+  background: #0F172A;
+  animation: toast-countdown var(--toast-duration, 5000ms) linear forwards;
+}
+
+.toast[data-type="success"] .toast-progress {
+  background: #15803D;
+}
+
+.toast[data-type="error"] .toast-progress {
+  background: #B91C1C;
+}
+
+.toast:hover .toast-progress {
+  animation-play-state: paused;
+}
+
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes toast-out {
+  to {
+    opacity: 0;
+    transform: translateY(4px) scale(.98);
+  }
+}
+
+@keyframes toast-countdown {
+  from {
+    transform: scaleX(1);
+  }
+  to {
+    transform: scaleX(0);
+  }
 }
 
 .toast-copy {
@@ -758,6 +989,16 @@ tbody tr:hover {
   *, *::before, *::after {
     transition: none !important;
     scroll-behavior: auto !important;
+  }
+  .toast,
+  .toast-progress,
+  .top-progress-fill,
+  .skeleton-line {
+    animation: none !important;
+  }
+  .btn:active:not(:disabled),
+  .icon-button:active:not(:disabled) {
+    transform: none !important;
   }
   .spinner {
     animation-duration: 2s;

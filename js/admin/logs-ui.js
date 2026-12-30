@@ -32,6 +32,7 @@
     clone,
     integerTarget,
     setButtonLoading,
+    flashButtonSuccess,
     gasRequest
   } = App.Utils;
   const { prettyMonth, periodDefaults } = App.AdminAnalytics;
@@ -69,6 +70,7 @@
       saving: false,
       initializing: false,
       loaded: false,
+      dirty: false,
       error: '',
       data: {
         sales: [],
@@ -277,6 +279,8 @@
           logState.kompetitorCatalog = res.kompetitorCatalog;
         }
         logState.loaded = true;
+        logState.dirty = false;
+        if ($('logDirtyBadge')) $('logDirtyBadge').hidden = true;
         if (notify) {
           toast('success', 'Log bulanan dimuat', prettyMonth(MONTHS[logState.bulan - 1]) + ' ' + logState.tahun);
         }
@@ -295,6 +299,7 @@
       logState.saving = true;
       if (triggerBtn) setButtonLoading(triggerBtn, true, idleLabel, 'Menyimpan…', 'save');
 
+      let savedOk = false;
       try {
         const actor = (state.user && state.user.nama) ? state.user.nama : 'ADMIN';
         const res = DEMO_MODE
@@ -313,6 +318,7 @@
             timeoutMs: 30000
           });
 
+        savedOk = true;
         toast(
           'success',
           'Log ' + logType + ' tersimpan',
@@ -327,7 +333,10 @@
         toast('error', 'Gagal menyimpan log ' + logType, err.message);
       } finally {
         logState.saving = false;
-        if (triggerBtn) setButtonLoading(triggerBtn, false, idleLabel, 'Menyimpan…', 'save');
+        if (triggerBtn) {
+          setButtonLoading(triggerBtn, false, idleLabel, 'Menyimpan…', 'save');
+          if (savedOk) flashButtonSuccess(triggerBtn, 'Tersimpan', idleLabel, 'save');
+        }
       }
     }
 
@@ -901,7 +910,17 @@
       container.replaceChildren();
 
       if (logState.loading) {
-        container.append(node('div', 'card card-body empty-chart', 'Memuat data 5 sheet Log bulanan…'));
+        const skCard = node('section', 'card card-body');
+        skCard.setAttribute('aria-hidden', 'true');
+        const list = node('div', 'view-stack');
+        for (let i = 0; i < 5; i++) {
+          const line = node('span', 'skeleton-line');
+          line.style.height = i === 0 ? '20px' : '32px';
+          line.style.width = i === 0 ? '42%' : '100%';
+          list.append(line);
+        }
+        skCard.append(list);
+        container.append(skCard);
         return;
       }
       if (logState.error) {
@@ -942,12 +961,50 @@
       YEARS.forEach(y => yearSel.append(new Option(y, y)));
       yearSel.value = String(logState.tahun);
 
-      monthSel.addEventListener('change', () => loadLogs(false));
-      yearSel.addEventListener('change', () => loadLogs(false));
+      monthSel.addEventListener('change', () => {
+        if (logState.dirty && !global.confirm('Ada perubahan belum disimpan. Ganti periode dan buang perubahan?')) {
+          monthSel.value = String(logState.bulan);
+          return;
+        }
+        loadLogs(false);
+      });
+      yearSel.addEventListener('change', () => {
+        if (logState.dirty && !global.confirm('Ada perubahan belum disimpan. Ganti periode dan buang perubahan?')) {
+          yearSel.value = String(logState.tahun);
+          return;
+        }
+        loadLogs(false);
+      });
       $('loadLogsBtn').addEventListener('click', () => loadLogs(true));
       $('initPeriodBtn').addEventListener('click', handleInitNewPeriod);
 
+      const logsContainer = $('logsContent');
+      if (logsContainer) {
+        const markLogDirty = () => {
+          logState.dirty = true;
+          if ($('logDirtyBadge')) $('logDirtyBadge').hidden = false;
+        };
+        logsContainer.addEventListener('input', markLogDirty);
+        logsContainer.addEventListener('change', markLogDirty);
+      }
+
+      if ($('logStickySaveBtn')) {
+        $('logStickySaveBtn').addEventListener('click', () => {
+          const activeSave = logsContainer ? logsContainer.querySelector('.btn-primary') : null;
+          if (activeSave && !activeSave.disabled) activeSave.click();
+        });
+      }
+
       render();
+    }
+
+    function isDirty() {
+      return Boolean(logState.dirty);
+    }
+
+    function clearDirty() {
+      logState.dirty = false;
+      if ($('logDirtyBadge')) $('logDirtyBadge').hidden = true;
     }
 
     function ensureLoaded() {
@@ -970,7 +1027,9 @@
       render,
       loadLogs,
       ensureLoaded,
-      resetForBranch
+      resetForBranch,
+      isDirty,
+      clearDirty
     };
   }
 

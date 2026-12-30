@@ -57,7 +57,7 @@
       <div class="login-panel">
         <div class="form-area">
           <h2 class="login-heading">Selamat datang</h2>
-          <p class="login-subtitle">Masuk menggunakan NPK Anda.</p>
+          <p class="login-subtitle">Masuk menggunakan NPK dan PIN Anda.</p>
 
           <div id="activeSessionBox" class="login-session-box" hidden>
             <div class="login-session-copy">
@@ -80,6 +80,15 @@
               <input id="portalNpkInput" name="npk" type="text" inputmode="numeric" placeholder="Masukkan NPK" required autofocus>
             </div>
 
+            <label class="login-label" for="portalPinInput" style="margin-top:12px;">PIN</label>
+            <div class="login-field">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="5" y="10" width="14" height="11" rx="2"/>
+                <path d="M8 10V7a4 4 0 0 1 8 0v3"/>
+              </svg>
+              <input id="portalPinInput" name="pin" type="password" inputmode="numeric" autocomplete="current-password" placeholder="Masukkan PIN" required>
+            </div>
+
             <button id="portalLoginBtn" class="login-submit" type="submit">
               <span>Masuk</span>
               <svg class="login-arrow" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -89,7 +98,7 @@
           </form>
 
           <p id="portalDemoHint" class="auth-demo-hint" hidden>
-            <strong>Mode Demo (Offline):</strong> Gunakan NPK contoh <code>51171</code> (Admin) atau <code>15728</code> / <code>53053</code> / <code>54390</code> (SPV).
+            <strong>Mode Demo (Offline):</strong> NPK <code>51171</code> (Admin) atau <code>15728</code> / <code>53053</code> (SPV) &middot; PIN: <code>123456</code>.
           </p>
 
           <div class="login-meta-row">
@@ -138,6 +147,7 @@
 
       var form = document.getElementById('portalLoginForm');
       var input = document.getElementById('portalNpkInput');
+      var pinInput = document.getElementById('portalPinInput');
       var btn = document.getElementById('portalLoginBtn');
       var errBox = document.getElementById('portalLoginError');
       var hint = document.getElementById('portalDemoHint');
@@ -158,24 +168,32 @@
 
       var busy = false;
       input.addEventListener('input', function () { errBox.hidden = true; });
+      if (pinInput) pinInput.addEventListener('input', function () { errBox.hidden = true; });
       form.addEventListener('submit', async function (e) {
         e.preventDefault();
         if (busy) return;
         errBox.hidden = true;
         busy = true;
         input.disabled = true;
+        if (pinInput) pinInput.disabled = true;
         btn.disabled = true;
-        btn.innerHTML = '<span class="spinner" aria-hidden="true"></span><span>Memverifikasi NPK…</span>';
+        btn.innerHTML = '<span class="spinner" aria-hidden="true"></span><span>Memverifikasi…</span>';
         try {
-          var user = await App.Auth.loginWithNpk(input.value);
+          var user = await App.Auth.loginWithNpk(input.value, pinInput ? pinInput.value : '');
           window.location.href = user.role === 'ADMIN' ? 'admin.html' : 'spv.html';
         } catch (err) {
-          errBox.textContent = err.message || 'Gagal memverifikasi NPK.';
+          errBox.textContent = err.message || 'Gagal memverifikasi NPK & PIN.';
           errBox.hidden = false;
-          input.focus();
+          if (pinInput) {
+            pinInput.value = '';
+            pinInput.focus();
+          } else {
+            input.focus();
+          }
         } finally {
           busy = false;
           input.disabled = false;
+          if (pinInput) pinInput.disabled = false;
           btn.disabled = false;
           btn.innerHTML = idleHtml;
         }

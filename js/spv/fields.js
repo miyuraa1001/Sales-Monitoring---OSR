@@ -41,13 +41,14 @@
     { name: 'tglApprove', label: 'Tanggal approve', placeholder: 'dd/mm' },
     { name: 'statusUnit', label: 'Status unit', type: 'select', master: 'statusUnit' },
     { name: 'planDo', label: 'Plan DO', placeholder: 'dd/mm atau rencana DO' },
+    { name: 'tglDo', label: 'Tanggal DO', placeholder: 'dd/mm/yyyy', help: 'Diisi saat status DO (otomatis tanggal hari ini, dapat diedit).' },
     { name: 'doVia', label: 'DO via', placeholder: 'DO melalui' },
     { name: 'infoTerakhir', label: 'Info terakhir', type: 'textarea', placeholder: 'Perkembangan terakhir SPK', wide: true },
     { name: 'keterangan', label: 'Keterangan', type: 'textarea', placeholder: 'Catatan tambahan', wide: true }
   ];
 
   const CREATE_FIELDS = [...CUSTOMER_FIELDS, ...PAYMENT_FIELDS, ...STATUS_FIELDS];
-  const EDIT_NAMES = ['status', 'leasing', 'dpDisetujui', 'proses', 'tglApprove', 'statusUnit', 'doVia', 'planDo', 'infoTerakhir', 'keterangan'];
+  const EDIT_NAMES = ['status', 'tglDo', 'leasing', 'dpDisetujui', 'proses', 'tglApprove', 'statusUnit', 'doVia', 'planDo', 'infoTerakhir', 'keterangan'];
   const EDIT_FIELDS = EDIT_NAMES.map(name => CREATE_FIELDS.find(field => field.name === name));
 
   function nowJakarta() {
@@ -67,6 +68,11 @@
   function todayDDMM() {
     const date = nowJakarta();
     return date.day + '/' + date.month;
+  }
+
+  function todayDDMMYYYY() {
+    const date = nowJakarta();
+    return date.day + '/' + date.month + '/' + date.year;
   }
 
   function statusValue(value) {
@@ -227,6 +233,7 @@
     nowJakarta,
     currentMonth,
     todayDDMM,
+    todayDDMMYYYY,
     statusValue,
     shortDate,
     formatDateForEdit,

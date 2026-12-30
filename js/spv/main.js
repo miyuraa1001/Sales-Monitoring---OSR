@@ -23,6 +23,7 @@
     textValue,
     nameKey,
     setButtonLoading,
+    flashButtonSuccess,
     showToast,
     gasRequest
   } = App.Utils;
@@ -42,6 +43,7 @@
     nowJakarta,
     currentMonth,
     todayDDMM,
+    todayDDMMYYYY,
     statusValue,
     validDateSPK,
     normalizeDateSPK,
@@ -77,7 +79,8 @@
   };
 
   function isSpvRestricted() {
-    return Boolean(state.user && state.user.role === 'SPV' && state.spvTeam);
+    const team = textValue(state.spvTeam).toUpperCase();
+    return Boolean(state.user && state.user.role === 'SPV' && team && team !== 'ALL');
   }
 
   function spvSalesNameSet() {
@@ -125,9 +128,7 @@
       const teamSales = state.salesList
         .filter(s => teamMatches(s.team, state.spvTeam) && s.nama)
         .map(s => s.nama);
-      if (teamSales.length) {
-        return masterOptions(teamSales);
-      }
+      return masterOptions(teamSales);
     }
     return masterOptions(state.master[name]);
   }
@@ -171,6 +172,18 @@
     return (choices.find(item => pattern.test(item.value + ' ' + item.label)) || choices[0] || {}).value || '';
   }
 
+  function syncTglDoField(prefix) {
+    const statusEl = $(prefix + '_status');
+    const tglDoEl = $(prefix + '_tglDo');
+    if (!statusEl || !tglDoEl) return;
+    const isDo = statusValue(statusEl.value) === 'DO';
+    const wrap = tglDoEl.closest('.field');
+    if (wrap) wrap.hidden = !isDo;
+    if (isDo && !textValue(tglDoEl.value)) {
+      tglDoEl.value = todayDDMMYYYY();
+    }
+  }
+
   function resetCreateForm() {
     CREATE_FIELDS.forEach(field => setField('create', field.name, ''));
     setField('create', 'tgl', todayDDMM());
@@ -178,6 +191,7 @@
     setField('create', 'cabang', preferredBranch());
     setField('create', 'nik', '2026');
     setField('create', 'status', 'PENDING');
+    syncTglDoField('create');
     lockSpvSfControl();
     $('create_namaCustomer').setCustomValidity('');
     $('create_tgl').setCustomValidity('');
@@ -510,6 +524,15 @@
     }
 
     payload.tgl = normalizeDateSPK(payload.tgl);
+    if (payload.status === 'DO') {
+      if (payload.tglDo && !validDateSPK(payload.tglDo)) {
+        toast('error', 'Format Tanggal DO tidak valid', 'Gunakan format dd/mm/yyyy.');
+        return;
+      }
+      payload.tglDo = payload.tglDo ? normalizeDateSPK(payload.tglDo) : todayDDMMYYYY();
+    } else {
+      payload.tglDo = '';
+    }
     if (isSpvRestricted()) {
       payload.sf = state.spvTeam;
     }
@@ -526,8 +549,10 @@
     $('resetForm').disabled = true;
     setButtonLoading($('submitCreate'), true, 'Simpan SPK', 'Menyimpan…', 'save');
 
+    let createOk = false;
     try {
       await createSpk(payload);
+      createOk = true;
       resetCreateForm();
       $('filterMonth').value = payload.bulan;
       $('filterStatus').value = '';
@@ -547,6 +572,7 @@
       lockSpvSfControl();
       $('resetForm').disabled = false;
       setButtonLoading($('submitCreate'), false, 'Simpan SPK', 'Menyimpan…', 'save');
+      if (createOk) flashButtonSuccess($('submitCreate'), 'Tersimpan', 'Simpan SPK', 'save');
       $('submitCreate').disabled = !state.masterReady;
     }
   }
@@ -566,6 +592,16 @@
       $('updateError').textContent = 'Pilih status SPK yang valid.';
       $('updateError').hidden = false;
       return;
+    }
+    if (payload.status === 'DO') {
+      if (payload.tglDo && !validDateSPK(payload.tglDo)) {
+        $('updateError').textContent = 'Format Tanggal DO tidak valid. Gunakan dd/mm/yyyy.';
+        $('updateError').hidden = false;
+        return;
+      }
+      payload.tglDo = payload.tglDo ? normalizeDateSPK(payload.tglDo) : todayDDMMYYYY();
+    } else {
+      payload.tglDo = '';
     }
 
     const customer = textValue(fieldValue(state.rows.find(row => rowId(row) === idSpk), 'namaCustomer'));
@@ -621,6 +657,15 @@
     });
     $('create_namaCustomer').addEventListener('input', event => event.target.setCustomValidity(''));
     $('create_tgl').addEventListener('input', event => event.target.setCustomValidity(''));
+    $('create_status').addEventListener('change', () => syncTglDoField('create'));
+    $('update_status').addEventListener('change', () => syncTglDoField('update'));
+    const progressModal = $('progressModal');
+    if (progressModal) {
+      const obs = new MutationObserver(() => {
+        if (progressModal.open) syncTglDoField('update');
+      });
+      obs.observe(progressModal, { attributes: true, attributeFilter: ['open'] });
+    }
 
     $('filterMonth').addEventListener('change', loadRows);
     document.querySelectorAll('[data-status-filter]').forEach(button => {
@@ -659,13 +704,14 @@
     state.salesList = [];
     state.loadedMonth = null;
     state.demoRows = null;
-    if (authController) authController.showGate();
+    global.location.href = 'index.html';
   }
 
   function handleAuthenticated(user) {
     state.user = user;
     state.branch = user.branch || DEFAULT_BRANCH;
-    state.spvTeam = user.role === 'SPV' ? (user.teamSf || '') : '';
+    const rawTeam = textValue(user.teamSf).toUpperCase();
+    state.spvTeam = (user.role === 'SPV' && rawTeam && rawTeam !== 'ALL') ? rawTeam : '';
     state.master = getDefaultSpvMaster(state.branch);
     state.salesList = [];
     state.masterReady = false;

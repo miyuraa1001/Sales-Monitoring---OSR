@@ -82,6 +82,8 @@ module.exports = async function handler(req, res) {
     let fetchInit;
     let timeoutMs = 28000;
 
+    const headerToken = String(req.headers['x-session-token'] || '').trim();
+
     if (method === 'GET') {
       const query = req.query || {};
       const action = String(query.action || '').trim();
@@ -90,14 +92,20 @@ module.exports = async function handler(req, res) {
       }
       if (action === 'exportExcel') timeoutMs = 55000;
 
+      const sessionToken = headerToken || String(query.sessionToken || '').trim();
+      if (action !== 'loginNpk' && !sessionToken) {
+        return res.status(401).json({ ok: false, error: 'Unauthorized: Token sesi login wajib disertakan.' });
+      }
+
       Object.entries(query).forEach(([key, value]) => {
-        if (key === 'secret') return; // Abaikan jika ada upaya inject secret dari client
+        if (key === 'secret' || key === 'sessionToken') return; // Abaikan upaya inject secret
         if (Array.isArray(value)) {
           if (value.length > 0) targetUrl.searchParams.set(key, String(value[0]));
         } else if (value !== undefined && value !== null) {
           targetUrl.searchParams.set(key, String(value));
         }
       });
+      if (sessionToken) targetUrl.searchParams.set('sessionToken', sessionToken);
       targetUrl.searchParams.set('branch', branch);
       targetUrl.searchParams.set('secret', apiSecret);
 
@@ -112,7 +120,13 @@ module.exports = async function handler(req, res) {
         return res.status(400).json({ ok: false, error: 'Action POST tidak valid.' });
       }
 
+      const sessionToken = headerToken || String(parsedBody.sessionToken || '').trim();
+      if (action !== 'loginNpk' && !sessionToken) {
+        return res.status(401).json({ ok: false, error: 'Unauthorized: Token sesi login wajib disertakan.' });
+      }
+
       const forwardBody = { ...parsedBody, branch, secret: apiSecret };
+      if (sessionToken) forwardBody.sessionToken = sessionToken;
       fetchInit = {
         method: 'POST',
         headers: { 'Content-Type': 'text/plain;charset=UTF-8' },
