@@ -328,22 +328,18 @@
       });
     }
 
-    // Cek sesi tersimpan saat halaman dibuka
+    // Cek sesi tersimpan saat halaman dibuka — selalu gunakan halaman login utama index.html
     const existing = getSession();
     if (existing && isRoleAllowed(existing)) {
       enterApp(existing);
-    } else if (!DEMO_MODE && !existing) {
-      // Pada mode live (HTTP/HTTPS), arahkan ke halaman login utama index.html
-      global.location.replace('index.html');
-      return { showGate, enterApp };
-    } else if (existing && !isRoleAllowed(existing)) {
-      showGate(
-        'Anda sedang login sebagai ' + existing.nama + ' (' + existing.role + '). Masukkan NPK Admin untuk membuka halaman ini.',
-        'spv.html',
-        'Buka Portal SPV →'
-      );
     } else {
-      showGate();
+      if (existing && !isRoleAllowed(existing)) {
+        // Jika SPV mencoba membuka admin.html, arahkan ke spv.html atau index.html
+        global.location.replace(existing.role === 'SPV' ? 'spv.html' : 'index.html');
+      } else {
+        global.location.replace('index.html');
+      }
+      return { showGate, enterApp };
     }
 
     return { showGate, enterApp };

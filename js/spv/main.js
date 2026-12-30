@@ -701,11 +701,7 @@
     state.salesList = [];
     state.loadedMonth = null;
     state.demoRows = null;
-    if (!DEMO_MODE) {
-      global.location.href = 'index.html';
-      return;
-    }
-    if (authController) authController.showGate();
+    global.location.href = 'index.html';
   }
 
   function handleAuthenticated(user) {

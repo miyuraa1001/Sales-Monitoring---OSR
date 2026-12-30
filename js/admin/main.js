@@ -714,12 +714,8 @@
     state.rows = [];
     state.lastData = null;
     $('appShell').hidden = true;
-    // Arahkan kembali ke halaman login utama index.html (desain premium & animasi)
-    if (!DEMO_MODE) {
-      global.location.href = 'index.html';
-      return;
-    }
-    if (authCtrl) authCtrl.showGate();
+    // Selalu arahkan ke halaman login utama index.html (desain animasi sesuai referensi)
+    global.location.href = 'index.html';
   }
 
   function handleAuthenticated(user) {
