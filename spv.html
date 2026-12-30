@@ -22,6 +22,7 @@
   <!-- Application Scripts -->
   <script defer src="js/config/app-config.js"></script>
   <script defer src="js/shared/utils.js"></script>
+  <script defer src="js/shared/auth.js"></script>
   <script defer src="js/spv/fields.js"></script>
   <script defer src="js/spv/progress-ui.js"></script>
   <script defer src="js/spv/main.js"></script>
@@ -40,11 +41,7 @@
           <p id="branchSubtitle" class="brand-subtitle">DSO Lampung A. Yani (D660) · Monitoring Harian SPK &amp; OSR</p>
         </div>
       </div>
-      <div class="header-controls">
-        <div class="branch-switcher" role="group" aria-label="Pilih cabang aktif">
-          <button type="button" class="branch-btn" data-branch="D660" aria-pressed="true"><span class="branch-dot" aria-hidden="true"></span><span>D660 A. Yani</span></button>
-          <button type="button" class="branch-btn" data-branch="D664" aria-pressed="false"><span class="branch-dot" aria-hidden="true"></span><span>D664 Lampung Timur</span></button>
-        </div>
+      <div id="headerControls" class="header-controls" hidden>
         <nav class="tab-list" aria-label="Navigasi portal" role="tablist">
           <button type="button" id="tabInput" class="tab-button" role="tab" aria-selected="true" aria-controls="panelInput" tabindex="0">
             <i data-lucide="file-plus-2" aria-hidden="true"></i>
@@ -55,11 +52,34 @@
             <span>Update Progress</span>
           </button>
         </nav>
+        <div id="userChip" class="user-chip" hidden></div>
       </div>
     </div>
   </header>
 
-  <main class="shell main">
+  <section id="authGate" class="auth-gate" aria-label="Login Portal SPV">
+    <div class="auth-card">
+      <span class="auth-badge"><i data-lucide="shield-check" aria-hidden="true"></i><span>Akses Portal SPV</span></span>
+      <h2 class="auth-title">Masuk dengan NPK</h2>
+      <p class="auth-desc">Masukkan NPK Anda untuk mengakses data SPK cabang dan tim Anda secara terpisah.</p>
+      <form id="loginForm" class="auth-form" autocomplete="off">
+        <div id="loginError" class="auth-error" role="alert" hidden></div>
+        <div class="field">
+          <label class="field-label" for="loginNpkInput">NPK Anda</label>
+          <input id="loginNpkInput" name="npk" type="text" inputmode="numeric" class="field-control" placeholder="Masukkan NPK Anda" required autofocus>
+        </div>
+        <button id="loginSubmitBtn" type="submit" class="btn btn-primary auth-submit">
+          <i data-lucide="log-in" aria-hidden="true"></i>
+          <span>Masuk</span>
+        </button>
+      </form>
+      <p id="loginDemoHint" class="auth-demo-hint" hidden>
+        <strong>Mode Demo (Offline):</strong> Gunakan NPK <code>15728</code> / <code>53053</code> (SPV D660), <code>54390</code> (SPV D664), atau <code>51171</code> (Admin).
+      </p>
+    </div>
+  </section>
+
+  <main id="appMain" class="shell main" hidden>
     <div id="connectionBanner" class="connection" role="status" aria-live="polite" hidden>
       <i id="connectionIcon" data-lucide="info" aria-hidden="true"></i>
       <div class="connection-copy">

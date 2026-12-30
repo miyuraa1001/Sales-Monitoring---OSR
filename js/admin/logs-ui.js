@@ -260,7 +260,11 @@
       try {
         const res = DEMO_MODE
           ? demoGetLogs(logState.tahun, logState.bulan)
-          : await gasRequest('getLogs', { query: { tahun: logState.tahun, bulan: logState.bulan }, timeoutMs: 25000 });
+          : await gasRequest('getLogs', {
+            branch: state.branch,
+            query: { tahun: logState.tahun, bulan: logState.bulan },
+            timeoutMs: 25000
+          });
 
         logState.data = {
           sales: Array.isArray(res.logs && res.logs.sales) ? res.logs.sales : [],
@@ -292,15 +296,18 @@
       if (triggerBtn) setButtonLoading(triggerBtn, true, idleLabel, 'Menyimpan…', 'save');
 
       try {
+        const actor = (state.user && state.user.nama) ? state.user.nama : 'ADMIN';
         const res = DEMO_MODE
           ? demoSaveLog(logType, logState.tahun, logState.bulan, rows)
           : await gasRequest('saveLog', {
+            branch: state.branch,
             post: {
               action: 'saveLog',
+              branch: state.branch,
               logType,
               tahun: logState.tahun,
               bulan: logState.bulan,
-              updatedBy: 'ADMIN',
+              updatedBy: actor,
               rows
             },
             timeoutMs: 30000
@@ -341,14 +348,17 @@
       setButtonLoading($('initPeriodBtn'), true, 'Inisialisasi Bulan Baru', 'Memproses…', 'calendar-plus');
 
       try {
+        const actor = (state.user && state.user.nama) ? state.user.nama : 'ADMIN';
         const res = DEMO_MODE
           ? demoInitNewPeriod(logState.tahun, logState.bulan)
           : await gasRequest('initNewPeriod', {
+            branch: state.branch,
             post: {
               action: 'initNewPeriod',
+              branch: state.branch,
               tahun: logState.tahun,
               bulan: logState.bulan,
-              updatedBy: 'ADMIN'
+              updatedBy: actor
             },
             timeoutMs: 30000
           });

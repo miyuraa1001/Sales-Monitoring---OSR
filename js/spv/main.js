@@ -11,8 +11,7 @@
     DEMO_MODE,
     STORAGE_KEYS,
     DEFAULT_SPV_MASTER,
-    getActiveBranch,
-    setActiveBranch,
+    DEFAULT_BRANCH,
     getBranchInfo,
     getDemoBranchData,
     getDefaultSpvMaster,
@@ -22,10 +21,18 @@
     $,
     refreshIcons,
     textValue,
+    nameKey,
     setButtonLoading,
     showToast,
     gasRequest
   } = App.Utils;
+  const {
+    teamMatches,
+    inferSpvTeam,
+    saveSession,
+    renderUserChip,
+    mountLoginGate
+  } = App.Auth;
   const {
     CUSTOMER_FIELDS,
     PAYMENT_FIELDS,
@@ -48,8 +55,11 @@
   } = App.SpvFields;
 
   const state = {
-    branch: getActiveBranch(),
-    master: getDefaultSpvMaster(getActiveBranch()),
+    user: null,
+    spvTeam: '',
+    branch: DEFAULT_BRANCH,
+    master: getDefaultSpvMaster(DEFAULT_BRANCH),
+    salesList: [],
     masterReady: false,
     masterLoading: false,
     rows: [],
@@ -66,6 +76,42 @@
     demoStorageFailed: false
   };
 
+  function isSpvRestricted() {
+    return Boolean(state.user && state.user.role === 'SPV' && state.spvTeam);
+  }
+
+  function spvSalesNameSet() {
+    if (!isSpvRestricted()) return null;
+    const set = new Set();
+    (state.salesList || []).forEach(s => {
+      if (teamMatches(s.team, state.spvTeam) && s.nama) {
+        set.add(nameKey(s.nama));
+      }
+    });
+    return set;
+  }
+
+  function rowBelongsToSpv(row) {
+    if (!isSpvRestricted()) return true;
+    const sf = textValue(fieldValue(row, 'sf'));
+    if (sf && teamMatches(sf, state.spvTeam)) return true;
+    const salesSet = spvSalesNameSet();
+    const salesName = textValue(fieldValue(row, 'sales'));
+    if (salesSet && salesName && salesSet.has(nameKey(salesName))) return true;
+    return false;
+  }
+
+  function lockSpvSfControl() {
+    const sfControl = $('create_sf');
+    if (!sfControl) return;
+    if (isSpvRestricted()) {
+      setField('create', 'sf', state.spvTeam);
+      sfControl.disabled = true;
+    } else if (!state.creating) {
+      sfControl.disabled = false;
+    }
+  }
+
   function toast(type, title, message = '') {
     const region = $('progressModal').open ? $('modalToastRegion') : $('toastRegion');
     showToast(region, type, title, message);
@@ -74,6 +120,14 @@
   function optionsFor(name) {
     if (name === 'status') {
       return STATUSES.map(value => ({ value, label: value }));
+    }
+    if (name === 'sales' && isSpvRestricted() && state.salesList.length) {
+      const teamSales = state.salesList
+        .filter(s => teamMatches(s.team, state.spvTeam) && s.nama)
+        .map(s => s.nama);
+      if (teamSales.length) {
+        return masterOptions(teamSales);
+      }
     }
     return masterOptions(state.master[name]);
   }
@@ -111,7 +165,10 @@
 
   function preferredBranch() {
     const choices = optionsFor('cabang');
-    return (choices.find(item => /D660|Lampung\s*A[.\s]*Yani/i.test(item.value + ' ' + item.label)) || choices[0] || {}).value || '';
+    const pattern = state.branch === 'D664'
+      ? /D664|Lampung\s*Timur/i
+      : /D660|Lampung\s*A[.\s]*Yani|A\.?\s*YANI/i;
+    return (choices.find(item => pattern.test(item.value + ' ' + item.label)) || choices[0] || {}).value || '';
   }
 
   function resetCreateForm() {
@@ -121,6 +178,7 @@
     setField('create', 'cabang', preferredBranch());
     setField('create', 'nik', '2026');
     setField('create', 'status', 'PENDING');
+    lockSpvSfControl();
     $('create_namaCustomer').setCustomValidity('');
     $('create_tgl').setCustomValidity('');
   }
@@ -203,16 +261,31 @@
   }
 
   async function getMasterData() {
-    if (DEMO_MODE) return getDefaultSpvMaster(state.branch);
+    if (DEMO_MODE) {
+      const demoData = getDemoBranchData(state.branch);
+      return {
+        master: getDefaultSpvMaster(state.branch),
+        salesList: demoData.sales.slice()
+      };
+    }
     const response = await gasRequest('getMaster', { branch: state.branch, timeoutMs: 25000 });
-    return response.master;
+    return {
+      master: response.master,
+      salesList: Array.isArray(response.salesList) ? response.salesList : []
+    };
   }
 
   async function getSpkData(bulan) {
-    if (DEMO_MODE) return getDemoRows().filter(row => statusValue(row.bulan) === statusValue(bulan));
-    const response = await gasRequest('getSpk', { branch: state.branch, query: { bulan }, timeoutMs: 25000 });
+    if (DEMO_MODE) {
+      return getDemoRows().filter(row => statusValue(row.bulan) === statusValue(bulan) && rowBelongsToSpv(row));
+    }
+    const query = { bulan };
+    if (isSpvRestricted()) query.sf = state.spvTeam;
+    const response = await gasRequest('getSpk', { branch: state.branch, query, timeoutMs: 25000 });
     if (!Array.isArray(response.rows)) throw new Error('Daftar SPK pada respons server tidak valid.');
-    return response.rows.filter(row => row && typeof row === 'object' && !Array.isArray(row));
+    return response.rows
+      .filter(row => row && typeof row === 'object' && !Array.isArray(row))
+      .filter(rowBelongsToSpv);
   }
 
   async function createSpk(payload) {
@@ -240,27 +313,11 @@
   function syncBranchHeader() {
     const info = getBranchInfo(state.branch);
     const sub = $('branchSubtitle');
-    if (sub) sub.textContent = info.name + ' · Monitoring Harian SPK & OSR';
+    if (sub) {
+      const teamSuffix = isSpvRestricted() ? ' · ' + state.spvTeam : '';
+      sub.textContent = info.name + teamSuffix + ' · Monitoring Harian SPK & OSR';
+    }
     document.title = 'Portal SPV — ' + info.name;
-    document.querySelectorAll('.branch-btn[data-branch]').forEach(btn => {
-      btn.setAttribute('aria-pressed', String(btn.dataset.branch === state.branch));
-    });
-  }
-
-  async function switchBranch(nextCode) {
-    const target = setActiveBranch(nextCode);
-    if (target === state.branch || state.creating || state.updating) return;
-    state.branch = target;
-    state.master = getDefaultSpvMaster(state.branch);
-    state.masterReady = false;
-    state.rows = [];
-    state.loadedMonth = null;
-    state.demoRows = null;
-    syncBranchHeader();
-    resetCreateForm();
-    const info = getBranchInfo(state.branch);
-    toast('info', 'Beralih ke ' + info.shortLabel, 'Memuat data ' + info.name + '…');
-    await loadMaster();
   }
 
   /* ========================================================================
@@ -274,7 +331,7 @@
     loadMaster: () => loadMaster()
   });
 
-  function applyMaster(master) {
+  function applyMaster(master, salesList) {
     if (!master || typeof master !== 'object') throw new Error('Data master tidak ditemukan pada respons server.');
     Object.keys(DEFAULT_SPV_MASTER).forEach(key => {
       if (!Array.isArray(master[key])) {
@@ -285,6 +342,20 @@
 
     const firstLoad = !state.masterReady;
     state.master = master;
+    state.salesList = Array.isArray(salesList) ? salesList : [];
+
+    // Jika login sebagai SPV dan teamSf belum terisi dari server, cocokkan otomatis dari daftar TEAM_SF
+    if (state.user && state.user.role === 'SPV' && !state.spvTeam) {
+      const inferred = inferSpvTeam(state.user.nama, master.sf);
+      if (inferred) {
+        state.spvTeam = inferred;
+        state.user = saveSession({ ...state.user, teamSf: inferred }) || state.user;
+        syncBranchHeader();
+        if (authController) {
+          renderUserChip($('userChip'), state.user, handleLogout);
+        }
+      }
+    }
 
     CREATE_FIELDS.forEach(field => {
       if (field.type === 'select') {
@@ -304,6 +375,7 @@
       setField('create', 'bulan', preferredMonth());
       setField('create', 'status', 'PENDING');
     }
+    lockSpvSfControl();
   }
 
   async function loadMaster() {
@@ -316,8 +388,8 @@
     setConnection('loading', 'Memuat data master.', 'Mohon tunggu sebentar.');
 
     try {
-      const master = await getMasterData();
-      applyMaster(master);
+      const { master, salesList } = await getMasterData();
+      applyMaster(master, salesList);
       state.masterReady = true;
       $('submitCreate').disabled = state.creating;
       $('filterMonth').disabled = false;
@@ -438,6 +510,9 @@
     }
 
     payload.tgl = normalizeDateSPK(payload.tgl);
+    if (isSpvRestricted()) {
+      payload.sf = state.spvTeam;
+    }
     const upperKeys = ['sf', 'bulan', 'status', 'tipe', 'warna', 'leasing', 'leasing2', 'leasing3', 'proses', 'statusUnit', 'sumberProspek', 'cabang'];
     upperKeys.forEach(k => {
       if (Object.prototype.hasOwnProperty.call(payload, k) && payload[k]) {
@@ -469,6 +544,7 @@
     } finally {
       state.creating = false;
       disableFields('create', CREATE_FIELDS, false);
+      lockSpvSfControl();
       $('resetForm').disabled = false;
       setButtonLoading($('submitCreate'), false, 'Simpan SPK', 'Menyimpan…', 'save');
       $('submitCreate').disabled = !state.masterReady;
@@ -526,10 +602,6 @@
   }
 
   function bindEvents() {
-    document.querySelectorAll('.branch-btn[data-branch]').forEach(btn => {
-      btn.addEventListener('click', () => switchBranch(btn.dataset.branch));
-    });
-
     $('tabInput').addEventListener('click', () => switchTab('input'));
     $('tabProgress').addEventListener('click', () => switchTab('progress'));
     [$('tabInput'), $('tabProgress')].forEach(tab => {
@@ -577,15 +649,50 @@
     $('updateForm').addEventListener('submit', handleUpdate);
   }
 
-  function init() {
+  let authController = null;
+
+  function handleLogout() {
+    state.user = null;
+    state.spvTeam = '';
+    state.masterReady = false;
+    state.rows = [];
+    state.salesList = [];
+    state.loadedMonth = null;
+    state.demoRows = null;
+    if (authController) authController.showGate();
+  }
+
+  function handleAuthenticated(user) {
+    state.user = user;
+    state.branch = user.branch || DEFAULT_BRANCH;
+    state.spvTeam = user.role === 'SPV' ? (user.teamSf || '') : '';
+    state.master = getDefaultSpvMaster(state.branch);
+    state.salesList = [];
+    state.masterReady = false;
+    state.rows = [];
+    state.loadedMonth = null;
+    state.demoRows = null;
     syncBranchHeader();
-    renderFields();
     resetCreateForm();
     fillSelect($('filterMonth'), optionsFor('bulan'), { noBlank: true, selected: currentMonth() });
+    loadMaster();
+  }
+
+  function init() {
+    renderFields();
     bindEvents();
     refreshIcons();
     global.addEventListener('load', refreshIcons, { once: true });
-    loadMaster();
+
+    authController = mountLoginGate({
+      gateEl: $('authGate'),
+      mainEl: $('appMain'),
+      headerControlsEl: $('headerControls'),
+      userChipEl: $('userChip'),
+      requiredRole: 'SPV',
+      onAuthenticated: handleAuthenticated,
+      onLogout: handleLogout
+    });
   }
 
   init();

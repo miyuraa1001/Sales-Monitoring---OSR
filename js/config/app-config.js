@@ -67,10 +67,19 @@
 
   const STORAGE_KEYS = {
     activeBranch: 'd660_active_branch_v1',
+    authSession: 'd660_auth_session_v1',
     adminDemoMaster: 'd660_admin_demo_master_v2',
     adminDemoLogs: 'd660_admin_demo_logs_v1',
     spvDemoSpk: 'd660_spv_demo_spk_v2'
   };
+
+  // Data user contoh khusus Mode Demo (file:// offline)
+  const DEMO_USERS = [
+    { nama: 'BAKERAN', npk: '51171', cabang: 'D660', branch: 'D660', role: 'ADMIN', teamSf: '' },
+    { nama: 'MUNASIR STP', npk: '15728', cabang: 'D660', branch: 'D660', role: 'SPV', teamSf: 'TEAM MUNASIR' },
+    { nama: 'LIKO NOUR FAJAR', npk: '53053', cabang: 'D660', branch: 'D660', role: 'SPV', teamSf: 'LIKO' },
+    { nama: 'YOUSUF RAYYAN DWI SADEWO', npk: '54390', cabang: 'D664', branch: 'D664', role: 'SPV', teamSf: 'TEAM LAMTIM 1' }
+  ];
 
   const COMMON_LEASING = [
     'ACC', 'DFS', 'BCA', 'ADIRA', 'OTO', 'MUF', 'MPM', 'MTF', 'IMFI',
@@ -272,6 +281,7 @@
     MARKET_SPECIAL_TYPES,
     DROPDOWN_GROUPS,
     STORAGE_KEYS,
+    DEMO_USERS,
     DEMO_DROPDOWNS,
     DEMO_COMPETITORS,
     DEMO_SALES,

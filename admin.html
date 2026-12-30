@@ -23,6 +23,7 @@
   <!-- Application Scripts -->
   <script defer src="js/config/app-config.js"></script>
   <script defer src="js/shared/utils.js"></script>
+  <script defer src="js/shared/auth.js"></script>
   <script defer src="js/shared/xlsx-export.js"></script>
   <script defer src="js/admin/analytics.js"></script>
   <script defer src="js/admin/dashboard-ui.js"></script>
@@ -44,7 +45,7 @@
           <p id="branchSubtitle" class="brand-subtitle">DSO Lampung A. Yani (D660)</p>
         </div>
       </div>
-      <div class="header-controls">
+      <div id="headerControls" class="header-controls" hidden>
         <div class="branch-switcher" role="group" aria-label="Pilih cabang aktif">
           <button type="button" class="branch-btn" data-branch="D660" aria-pressed="true"><span class="branch-dot" aria-hidden="true"></span><span>D660 A. Yani</span></button>
           <button type="button" class="branch-btn" data-branch="D664" aria-pressed="false"><span class="branch-dot" aria-hidden="true"></span><span>D664 Lampung Timur</span></button>
@@ -60,11 +61,34 @@
             <span>Kelola Master Data</span>
           </button>
         </nav>
+        <div id="userChip" class="user-chip" hidden></div>
       </div>
     </div>
   </header>
 
-  <main class="shell main">
+  <section id="authGate" class="auth-gate" aria-label="Login Executive Monitoring">
+    <div class="auth-card">
+      <span class="auth-badge"><i data-lucide="shield-check" aria-hidden="true"></i><span>Akses Executive Monitoring</span></span>
+      <h2 class="auth-title">Masuk dengan NPK</h2>
+      <p class="auth-desc">Masukkan NPK Admin / Kepala Cabang untuk memantau cabang D660 A. Yani dan D664 Lampung Timur.</p>
+      <form id="loginForm" class="auth-form" autocomplete="off">
+        <div id="loginError" class="auth-error" role="alert" hidden></div>
+        <div class="field">
+          <label class="field-label" for="loginNpkInput">NPK Anda</label>
+          <input id="loginNpkInput" name="npk" type="text" inputmode="numeric" class="field-control" placeholder="Masukkan NPK Anda" required autofocus>
+        </div>
+        <button id="loginSubmitBtn" type="submit" class="btn btn-primary auth-submit">
+          <i data-lucide="log-in" aria-hidden="true"></i>
+          <span>Masuk</span>
+        </button>
+      </form>
+      <p id="loginDemoHint" class="auth-demo-hint" hidden>
+        <strong>Mode Demo (Offline):</strong> Gunakan NPK <code>51171</code> untuk masuk sebagai Admin.
+      </p>
+    </div>
+  </section>
+
+  <main id="appMain" class="shell main" hidden>
     <div id="connectionBanner" class="connection" role="status" aria-live="polite" hidden>
       <i data-lucide="info" aria-hidden="true"></i>
       <div class="connection-copy"><span id="connectionTitle" class="connection-title"></span> <span id="connectionMessage"></span></div>

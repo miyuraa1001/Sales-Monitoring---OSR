@@ -14,6 +14,10 @@
 
   <link rel="stylesheet" href="css/base.css">
   <link rel="stylesheet" href="css/portal.css">
+
+  <script defer src="js/config/app-config.js"></script>
+  <script defer src="js/shared/utils.js"></script>
+  <script defer src="js/shared/auth.js"></script>
 </head>
 <body>
   <header class="app-header">
@@ -34,8 +38,25 @@
 
   <main class="portal-shell portal-main">
     <section class="portal-hero">
-      <h2 class="portal-title">Pilih Portal Aplikasi</h2>
-      <p class="portal-description">Akses dashboard kinerja cabang untuk Admin/Manajemen atau portal input dan pemutakhiran progress SPK untuk Supervisor.</p>
+      <h2 class="portal-title">Masuk dengan NPK Anda</h2>
+      <p class="portal-description">Sistem akan otomatis mengarahkan Anda ke Executive Monitoring (Admin) atau Portal SPV sesuai cabang dan peran Anda.</p>
+    </section>
+
+    <section class="card" style="padding: 24px; margin-bottom: 24px; max-width: 460px;" aria-label="Login cepat dengan NPK">
+      <form id="portalLoginForm" class="auth-form" style="margin-top: 0;" autocomplete="off">
+        <div id="portalLoginError" class="auth-error" role="alert" hidden></div>
+        <div class="field">
+          <label class="field-label" for="portalNpkInput">NPK Anda</label>
+          <input id="portalNpkInput" name="npk" type="text" inputmode="numeric" class="field-control" placeholder="Masukkan NPK Anda" required autofocus>
+        </div>
+        <button id="portalLoginBtn" type="submit" class="btn btn-primary auth-submit">
+          <i data-lucide="log-in" aria-hidden="true"></i>
+          <span>Masuk</span>
+        </button>
+      </form>
+      <p id="portalDemoHint" class="auth-demo-hint" hidden>
+        <strong>Mode Demo (Offline):</strong> NPK <code>51171</code> (Admin), <code>15728</code> / <code>53053</code> (SPV D660), <code>54390</code> (SPV D664).
+      </p>
     </section>
 
     <section class="portal-grid" aria-label="Daftar portal">
@@ -70,6 +91,38 @@
       if (window.lucide && typeof window.lucide.createIcons === 'function') {
         window.lucide.createIcons({ attrs: { 'stroke-width': 1.75, width: 18, height: 18, 'aria-hidden': 'true' } });
       }
+      var App = window.App || {};
+      if (!App.Auth || !App.Config || !App.Utils) return;
+
+      var form = document.getElementById('portalLoginForm');
+      var input = document.getElementById('portalNpkInput');
+      var btn = document.getElementById('portalLoginBtn');
+      var errBox = document.getElementById('portalLoginError');
+      var hint = document.getElementById('portalDemoHint');
+      if (hint) hint.hidden = !App.Config.DEMO_MODE;
+
+      var busy = false;
+      input.addEventListener('input', function () { errBox.hidden = true; });
+      form.addEventListener('submit', async function (e) {
+        e.preventDefault();
+        if (busy) return;
+        errBox.hidden = true;
+        busy = true;
+        input.disabled = true;
+        App.Utils.setButtonLoading(btn, true, 'Masuk', 'Memverifikasi NPK…', 'log-in');
+        try {
+          var user = await App.Auth.loginWithNpk(input.value);
+          window.location.href = user.role === 'ADMIN' ? 'admin.html' : 'spv.html';
+        } catch (err) {
+          errBox.textContent = err.message || 'Gagal memverifikasi NPK.';
+          errBox.hidden = false;
+          input.focus();
+        } finally {
+          busy = false;
+          input.disabled = false;
+          App.Utils.setButtonLoading(btn, false, 'Masuk', 'Memverifikasi NPK…', 'log-in');
+        }
+      });
     });
   </script>
 </body>

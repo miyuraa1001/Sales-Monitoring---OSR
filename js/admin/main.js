@@ -31,6 +31,7 @@
     gasRequest
   } = App.Utils;
   const { buildXlsx, base64Encode, triggerExcelDownload } = App.Xlsx;
+  const { mountLoginGate } = App.Auth;
   const {
     readMasterResponse,
     periodDefaults,
@@ -48,6 +49,7 @@
   } = App.AdminAnalytics;
 
   const state = {
+    user: null,
     branch: getActiveBranch(),
     tab: 'dashboard',
     master: null,
@@ -676,6 +678,27 @@
     });
   }
 
+  function handleLogout() {
+    state.user = null;
+    state.dirty = false;
+    state.masterReady = false;
+    state.rowsReady = false;
+    state.rows = [];
+    state.dashboardSalesTargets = null;
+    state.dashboardConfig = null;
+    state.lastData = null;
+    if (logsUI && typeof logsUI.resetForBranch === 'function') {
+      logsUI.resetForBranch();
+    }
+  }
+
+  function handleAuthenticated(user) {
+    state.user = user;
+    syncBranchHeader();
+    refreshAll(false);
+    if (state.tab === 'logs') logsUI.ensureLoaded();
+  }
+
   function init() {
     const defaults = periodDefaults();
     syncBranchHeader();
@@ -690,7 +713,16 @@
       refreshIcons();
       if (state.lastData && state.tab === 'dashboard') dashboardUI.renderProduct(state.lastData);
     }, { once: true });
-    refreshAll(false);
+
+    mountLoginGate({
+      gateEl: $('authGate'),
+      mainEl: $('appMain'),
+      headerControlsEl: $('headerControls'),
+      userChipEl: $('userChip'),
+      requiredRole: 'ADMIN',
+      onAuthenticated: handleAuthenticated,
+      onLogout: handleLogout
+    });
   }
 
   init();
