@@ -43,8 +43,7 @@
 
   const SPK_PAGE_SIZE = 15;
 
-  function createDashboardUI(state, deps = {}) {
-    const { switchView, getViewMeta } = deps;
+  function createDashboardUI(state) {
     const charts = {
       cum: null,
       product: null,
@@ -62,18 +61,6 @@
       }
     }
 
-    let resizeTimer = null;
-    global.addEventListener('resize', () => {
-      if (resizeTimer) global.clearTimeout(resizeTimer);
-      resizeTimer = global.setTimeout(() => {
-        Object.values(charts).forEach(ch => {
-          if (ch && typeof ch.resize === 'function') {
-            try { ch.resize(); } catch (_) {}
-          }
-        });
-      }, 140);
-    });
-
     function chartTheme() {
       const dark = document.body.classList.contains('dark-mode');
       return {
@@ -84,29 +71,18 @@
       };
     }
 
-    function currentFilter(ignoreScope = false) {
-      const meta = typeof getViewMeta === 'function' ? getViewMeta(state.tab) : { showAreaAndAdv: true };
-      const applyAreaAdv = ignoreScope || meta.showAreaAndAdv;
+    function currentFilter() {
       return {
         month: $('filterMonth').value,
         year: $('filterYear').value,
-        area: applyAreaAdv ? $('filterArea').value : 'ALL',
-        advanced: applyAreaAdv
-          ? {
-            team: $('filterTeam') ? $('filterTeam').value : 'ALL',
-            status: $('filterStatusAdv') ? $('filterStatusAdv').value : 'ALL',
-            tipe: $('filterTypeAdv') ? $('filterTypeAdv').value : 'ALL',
-            leasing: $('filterLeasingAdv') ? $('filterLeasingAdv').value : 'ALL'
-          }
-          : null
+        area: $('filterArea').value,
+        advanced: {
+          team: $('filterTeam') ? $('filterTeam').value : 'ALL',
+          status: $('filterStatusAdv') ? $('filterStatusAdv').value : 'ALL',
+          tipe: $('filterTypeAdv') ? $('filterTypeAdv').value : 'ALL',
+          leasing: $('filterLeasingAdv') ? $('filterLeasingAdv').value : 'ALL'
+        }
       };
-    }
-
-    function setKpiDisplay(id, value, isUnset = false) {
-      const el = $(id);
-      if (!el) return;
-      el.textContent = value;
-      el.classList.toggle('is-unset', Boolean(isUnset));
     }
 
     function showEmpty(tbody, colspan, message) {
@@ -229,76 +205,10 @@
 
     function renderInsightBanner(data) {
       const summary = $('insightSummary');
-      if (summary) {
-        summary.textContent = (data.insights && data.insights.length)
-          ? data.insights.slice(0, 3).join(' · ')
-          : 'Seluruh indikator utama berada pada jalur normal.';
-      }
-
-      // Executive Action Recommendations
-      const recHost = $('execRecommendations');
-      if (recHost) {
-        const recs = Array.isArray(data.recommendations) ? data.recommendations.slice(0, 3) : [];
-        recHost.hidden = recs.length === 0;
-        if (recs.length) {
-          recHost.replaceChildren(...recs.map(rec => {
-            const card = node('article', 'exec-rec-card');
-            card.dataset.priority = rec.priority || 'info';
-            const copy = node('div', 'exec-rec-copy');
-            copy.append(node('strong', 'exec-rec-title', rec.title), node('p', 'exec-rec-detail', rec.detail));
-            const btn = node('button', 'btn btn-secondary exec-rec-btn', rec.actionLabel || 'Tindak lanjuti');
-            btn.type = 'button';
-            btn.addEventListener('click', () => {
-              if (rec.drillKey === 'ready_do') {
-                openTransactionList('Siap DO (Approve + Ready)', data.radar.items.filter(i => i.readyToDo).map(i => i.row), null, btn);
-              } else if (rec.drillKey === 'aged') {
-                openTransactionList('Outstanding Aging > ' + data.radar.agingThreshold + ' hari', data.radar.items.filter(i => i.isAged).map(i => i.row), null, btn);
-              } else if (rec.gotoView && typeof switchView === 'function') {
-                switchView(rec.gotoView);
-              }
-            });
-            card.append(copy, btn);
-            return card;
-          }));
-        }
-      }
-    }
-
-    function renderAreaPerformance(data) {
-      const grid = $('areaPerformanceGrid');
-      if (!grid) return;
-      const areas = Array.isArray(data.areas) ? data.areas : [];
-      if (!areas.length) {
-        grid.replaceChildren(node('div', 'empty-chart', 'Belum ada data area.'));
-        return;
-      }
-      const activeArea = upper($('filterArea') ? $('filterArea').value : 'ALL');
-      grid.replaceChildren(...areas.map(a => {
-        const card = node('button', 'area-perf-card' + (activeArea === upper(a.area) ? ' is-selected' : ''));
-        card.type = 'button';
-        const head = node('div', 'area-perf-head');
-        head.append(
-          node('span', 'area-perf-name', a.area),
-          node('span', 'badge ' + (a.ach !== null && a.ach >= 100 ? 'badge-green' : a.do > 0 ? 'badge-blue' : 'badge-slate'),
-            a.ach !== null ? pct(a.ach) : fmt(a.salesCount) + ' sales')
-        );
-        const metrics = node('div', 'area-perf-metrics');
-        metrics.append(
-          node('div', '', fmt(a.spk) + ' SPK'),
-          node('div', 'area-perf-do', fmt(a.do) + ' DO'),
-          node('div', '', fmt(a.os) + ' O/S')
-        );
-        const sub = node('div', 'area-perf-sub',
-          'Konversi ' + pct(a.conversion) + (a.mscp !== null ? ' · MSCP ' + pct(a.mscp) : ''));
-        card.append(head, metrics, sub);
-        card.addEventListener('click', () => {
-          const sel = $('filterArea');
-          if (!sel) return;
-          sel.value = activeArea === upper(a.area) ? 'ALL' : a.area;
-          sel.dispatchEvent(new Event('change'));
-        });
-        return card;
-      }));
+      if (!summary) return;
+      summary.textContent = (data.insights && data.insights.length)
+        ? data.insights.slice(0, 3).join(' · ')
+        : 'Seluruh indikator utama berada pada jalur normal.';
     }
 
     function renderCumulativeChart(data) {
@@ -606,49 +516,6 @@
       text('spkSumDo', fmt(data.totals.do));
       text('spkSumCancel', fmt(data.totals.cancel) + ' / ' + fmt(data.totals.osCarryOver));
 
-      // Distribusi Status Transaksi
-      const distBar = $('spkStatusDistBar');
-      const distLegend = $('spkStatusDistLegend');
-      if (distBar && distLegend && Array.isArray(data.statusDistribution)) {
-        const colors = { DO: '#15803D', APPROVE: '#0D9488', VALID: '#2563EB', PENDING: '#D97706', CANCEL: '#94A3B8' };
-        const totalTx = Math.max(1, data.rows.length);
-        distBar.replaceChildren();
-        distLegend.replaceChildren();
-        data.statusDistribution.forEach(s => {
-          if (s.count > 0) {
-            const seg = node('span');
-            seg.style.width = ((s.count / totalTx) * 100) + '%';
-            seg.style.background = colors[s.key] || '#64748B';
-            seg.style.color = '#FFFFFF';
-            if (s.count / totalTx >= 0.08) seg.textContent = fmt(s.count);
-            distBar.append(seg);
-          }
-          const item = node('span', 'legend-item');
-          const dot = node('span', 'legend-dot');
-          dot.style.background = colors[s.key] || '#64748B';
-          item.append(dot, document.createTextNode(s.label + ': ' + fmt(s.count)));
-          distLegend.append(item);
-        });
-      }
-
-      // Aging Buckets Outstanding Aktif
-      const bucketHost = $('spkAgingBuckets');
-      if (bucketHost && data.radar && data.radar.agingBuckets) {
-        const b = data.radar.agingBuckets;
-        const defs = [
-          { label: '0–7 hari', count: b.d0_7, tone: 'ok' },
-          { label: '8–14 hari', count: b.d8_14, tone: 'warn' },
-          { label: '15–30 hari', count: b.d15_30, tone: 'high' },
-          { label: '> 30 hari', count: b.d31_plus, tone: 'critical' }
-        ];
-        bucketHost.replaceChildren(...defs.map(d => {
-          const el = node('div', 'aging-bucket-item');
-          el.dataset.tone = d.tone;
-          el.append(node('span', 'aging-bucket-label', d.label), node('strong', 'aging-bucket-val', fmt(d.count)));
-          return el;
-        }));
-      }
-
       const q = nameKey($('spkOsSearch') ? $('spkOsSearch').value : '');
       const fStatus = $('spkFilterStatus') ? $('spkFilterStatus').value : 'ALL';
       const fOrigin = $('spkFilterOrigin') ? $('spkFilterOrigin').value : 'ALL';
@@ -785,7 +652,7 @@
 
     function renderPeople(data) {
       text('salesKpiActive', fmt(data.activeSales.length));
-      setKpiDisplay('salesKpiTargetDo', data.totals.targetDo !== null ? fmt(data.totals.targetDo) : 'Belum ditetapkan', data.totals.targetDo === null);
+      text('salesKpiTargetDo', data.totals.targetDo !== null ? fmt(data.totals.targetDo) : 'Belum ditetapkan');
       text('salesKpiRealDo', fmt(data.totals.do));
       text('salesKpiAch', data.totals.doAch !== null ? pct(data.totals.doAch) : '—');
 
@@ -865,7 +732,7 @@
         : sortPeople(data.people, state.sort);
 
       if (!listToRender.length) {
-        showEmpty(body, 14, 'Tidak ada sales pada filter aktif.');
+        showEmpty(body, 12, 'Tidak ada sales pada filter aktif.');
         if (foot) foot.replaceChildren();
         return;
       }
@@ -876,7 +743,7 @@
         const tdRank = node('td');
         tdRank.append(node('span', 'rank-badge' + (idx < 3 && item.do > 0 ? ' is-top' : ''), '#' + (idx + 1)));
 
-        const tdName = node('td', 'col-sales-name');
+        const tdName = node('td');
         const btn = node('button', 'customer-link', item.nama);
         btn.type = 'button';
         btn.addEventListener('click', () => openSalesDrawer(item, data, btn));
@@ -903,15 +770,13 @@
         tr.append(
           tdRank,
           tdName,
-          tableText(item.team, 'col-nowrap'),
-          tableText(item.area, 'col-nowrap'),
+          tableText(item.team),
+          tableText(item.area),
           tableText(fmt(item.spk), 'num'),
           tableText(item.targetSpk > 0 ? fmt(item.targetSpk) : '—', 'num'),
           tableText(fmt(item.do), 'num'),
-          tableText(item.targetDoDisplay !== null ? fmt(item.targetDoDisplay) : '—', 'num'),
+          tableText(item.targetDoDisplay !== null ? fmt(item.targetDoDisplay) : 'Belum ditetapkan', 'num'),
           tableText(item.komitmenDo > 0 ? fmt(item.komitmenDo) : '—', 'num'),
-          tableText(fmt(item.os || 0), 'num'),
-          tableText(item.conversion !== null ? pct(item.conversion) : '—', 'num'),
           achTd,
           tableText(gapDo !== null ? fmt(gapDo) : '—', 'num'),
           tdRisk
@@ -929,42 +794,13 @@
           tableText(fmt(data.totals.spk), 'num'),
           tableText(data.totals.targetSpk !== null ? fmt(data.totals.targetSpk) : '—', 'num'),
           tableText(fmt(data.totals.do), 'num'),
-          tableText(data.totals.targetDo !== null ? fmt(data.totals.targetDo) : '—', 'num'),
+          tableText(data.totals.targetDo !== null ? fmt(data.totals.targetDo) : 'Belum ditetapkan', 'num'),
           tableText('—', 'num'),
-          tableText(fmt(data.totals.os), 'num'),
-          tableText(pct(data.totals.conversion), 'num'),
           tableText(data.totals.doAch !== null ? pct(data.totals.doAch) : '—', 'num'),
           tableText(data.totals.gapDo !== null ? fmt(data.totals.gapDo) : '—', 'num'),
           tableText('')
         );
         foot.replaceChildren(totalRow);
-      }
-
-      // Performa berdasarkan Grade Sales
-      const gradeBody = $('salesGradeBody');
-      if ($('salesZeroDoBadge')) {
-        const zCount = data.zeroDo ? data.zeroDo.length : 0;
-        $('salesZeroDoBadge').textContent = fmt(zCount) + ' sales belum ada DO';
-        $('salesZeroDoBadge').className = 'badge ' + (zCount > 0 ? 'badge-amber' : 'badge-green');
-      }
-      if (gradeBody) {
-        const grades = Array.isArray(data.grades) ? data.grades : [];
-        if (!grades.length) {
-          showEmpty(gradeBody, 6, 'Data grade sales belum tersedia.');
-        } else {
-          gradeBody.replaceChildren(...grades.map(g => {
-            const tr = node('tr');
-            tr.append(
-              tableText(g.grade, 'col-nowrap'),
-              tableText(fmt(g.salesCount), 'num'),
-              tableText(fmt(g.spk), 'num'),
-              tableText(fmt(g.do), 'num'),
-              tableText(g.avgDoPerSales.toFixed(1), 'num'),
-              tableText(pct(g.conversion), 'num')
-            );
-            return tr;
-          }));
-        }
       }
     }
 
@@ -1010,7 +846,7 @@
     }
 
     function renderProduct(data) {
-      renderBarList($('miniProductBars'), data.product.slice(0, 4));
+      renderBarList($('miniProductBars'), data.product.slice(0, 6));
 
       // Gabungkan seluruh tipe standar agar tipe tanpa transaksi juga terlihat
       const allTypes = (state.dropdowns && state.dropdowns.tipe && state.dropdowns.tipe.length)
@@ -1058,63 +894,54 @@
 
       text('productNote', fmt(data.product.length) + ' tipe memiliki transaksi aktif · ' + fmt(data.totals.spk) + ' SPK Resmi / ' + fmt(data.totals.do) + ' DO.');
 
-      // Stock KPIs & Product Intelligence Matrix (cabang penuh; tidak menganggap data belum diinput sebagai 0!)
+      // Stock KPIs & 13-column Table (jangan menganggap data belum diinput sebagai 0!)
       const units = (state.dashboardLogs && Array.isArray(state.dashboardLogs.unit)) ? state.dashboardLogs.unit : [];
       const hasStockData = units.length > 0;
       const sumCol = key => units.reduce((acc, u) => acc + Number(u[key] || 0), 0);
 
-      setKpiDisplay('prodKpiStockAwal', hasStockData ? fmt(sumCol('STOCK_AWAL')) : 'Belum diinput', !hasStockData);
-      setKpiDisplay('prodKpiNikLama', hasStockData ? fmt(sumCol('STOCK_NIK_LAMA')) : 'Belum diinput', !hasStockData);
-      setKpiDisplay('prodKpiAlokasi', hasStockData ? fmt(sumCol('ALOKASI')) : 'Belum diinput', !hasStockData);
-      setKpiDisplay('prodKpiPlanSpk', hasStockData ? fmt(sumCol('PLAN_SPK')) : 'Belum diinput', !hasStockData);
+      text('prodKpiStockAwal', hasStockData ? fmt(sumCol('STOCK_AWAL')) : 'Belum diinput');
+      text('prodKpiNikLama', hasStockData ? fmt(sumCol('STOCK_NIK_LAMA')) : 'Belum diinput');
+      text('prodKpiAlokasi', hasStockData ? fmt(sumCol('ALOKASI')) : 'Belum diinput');
+      text('prodKpiPlanSpk', hasStockData ? fmt(sumCol('PLAN_SPK')) : 'Belum diinput');
 
       const unitBody = $('productUnitBody');
       if (unitBody) {
-        const unitMap = new Map(units.map(u => [upper(u.TIPE_MOBIL), u]));
-        const osByType = new Map();
-        data.radar.items.forEach(item => {
-          const t = typeOf(item.row);
-          osByType.set(t, (osByType.get(t) || 0) + 1);
-        });
-
-        unitBody.replaceChildren(...fullProductList.map(pItem => {
-          const tipe = upper(pItem.label);
-          const u = unitMap.get(tipe) || null;
-          const osCount = osByType.get(tipe) || 0;
-          const conv = ratio(pItem.do, pItem.spk);
-
-          const indTd = node('td');
-          if (!u) {
-            if (osCount >= 3) indTd.append(node('span', 'badge badge-amber', 'Backlog ' + fmt(osCount) + ' O/S'));
-            else indTd.append(node('span', 'badge badge-slate', 'Stok belum diinput'));
-          } else {
+        if (!hasStockData) {
+          showEmpty(unitBody, 13, 'Data stok & aktivitas unit belum diinput untuk periode ini. Lengkapi melalui menu Input Log Bulanan.');
+        } else {
+          const osByType = new Map();
+          data.radar.items.forEach(item => {
+            const t = typeOf(item.row);
+            osByType.set(t, (osByType.get(t) || 0) + 1);
+          });
+          unitBody.replaceChildren(...units.map(u => {
+            const tipe = upper(u.TIPE_MOBIL);
             const supply = Number(u.STOCK_AWAL || 0) + Number(u.ALOKASI || 0);
-            const demand = Math.max(Number(u.PLAN_SPK || 0), osCount);
+            const demand = Math.max(Number(u.PLAN_SPK || 0), osByType.get(tipe) || 0);
+            const indTd = node('td');
             if (supply === 0 && demand === 0) indTd.append(node('span', 'badge badge-slate', 'Belum ada aktivitas'));
-            else if (supply < demand) indTd.append(node('span', 'badge badge-red', 'Risiko kurang (' + fmt(demand - supply) + ')'));
-            else if (supply > demand * 2 && demand > 0) indTd.append(node('span', 'badge badge-amber', 'Stok tinggi'));
+            else if (supply < demand) indTd.append(node('span', 'badge badge-red', 'Potensi kurang (' + fmt(demand - supply) + ')'));
             else indTd.append(node('span', 'badge badge-green', 'Stok memadai'));
-          }
 
-          const tr = node('tr');
-          tr.append(
-            tableText(tipe, 'col-nowrap'),
-            tableText(fmt(pItem.spk), 'num'),
-            tableText(fmt(pItem.do), 'num'),
-            tableText(fmt(osCount), 'num'),
-            tableText(pct(conv), 'num'),
-            tableText(u ? fmt(u.STOCK_AWAL) : '—', 'num'),
-            tableText(u ? fmt(u.STOCK_NIK_LAMA) : '—', 'num'),
-            tableText(u ? fmt(u.RRN) : '—', 'num'),
-            tableText(u ? fmt(u.ALOKASI) : '—', 'num'),
-            tableText(u ? fmt(u.OT) + ' / ' + fmt(u.OL) : '—', 'num'),
-            tableText(u ? fmt(u.PLAN_SPK) : '—', 'num'),
-            tableText(u ? fmt(u.MB) + ' / ' + fmt(u.FAKPOL) : '—', 'num'),
-            tableText(u ? fmt(u.HOT_PROSPEK) : '—', 'num'),
-            indTd
-          );
-          return tr;
-        }));
+            const tr = node('tr');
+            tr.append(
+              tableText(tipe, 'col-nowrap'),
+              tableText(fmt(u.STOCK_AWAL), 'num'),
+              tableText(fmt(u.STOCK_NIK_LAMA), 'num'),
+              tableText(fmt(u.RRN), 'num'),
+              tableText(fmt(u.ALOKASI), 'num'),
+              tableText(fmt(u.OT), 'num'),
+              tableText(fmt(u.OL), 'num'),
+              tableText(fmt(u.PLAN_SPK), 'num'),
+              tableText(fmt(u.MB), 'num'),
+              tableText(fmt(u.FAKPOL), 'num'),
+              tableText(fmt(u.TOTAL_PROSPEK), 'num'),
+              tableText(fmt(u.HOT_PROSPEK), 'num'),
+              indTd
+            );
+            return tr;
+          }));
+        }
       }
     }
 
@@ -1155,66 +982,12 @@
         text('pricingNote', 'MSCP ACC = ' + fmt(p.acc) + ' / ' + fmt(p.credit) + ' DO kredit = ' + pct(p.mscp) + ' (CASH dikecualikan).');
       }
 
-      // Dedicated Leasing View Hero Gauge, KPIs, Charts & By Team/Area
+      // Dedicated Leasing View KPIs & Charts
       text('leasKpiTotalDo', fmt(data.totals.do));
       text('leasKpiCredit', fmt(p.credit));
       text('leasKpiCash', fmt(p.cash));
       text('leasKpiMscp', pct(p.mscp));
-      text('leasKpiTarget', p.targetPct ? p.targetPct + '%' : 'Belum ditetapkan');
-      if ($('leasGaugeFill')) {
-        $('leasGaugeFill').style.width = clampPercent(p.mscp || 0) + '%';
-        $('leasGaugeFill').className = (p.mscp !== null && p.targetPct && p.mscp >= p.targetPct) ? 'is-ok' : '';
-      }
-      if ($('leasGaugeMarker') && p.targetPct) {
-        $('leasGaugeMarker').style.left = clampPercent(p.targetPct) + '%';
-      }
-      if ($('leasHeroBadge')) {
-        const b = $('leasHeroBadge');
-        if (p.mscp === null) {
-          b.className = 'badge badge-slate';
-          b.textContent = 'Belum ada DO kredit';
-        } else if (p.mscp >= p.targetPct) {
-          b.className = 'badge badge-green';
-          b.textContent = 'Tercapai (+' + (p.mscp - p.targetPct).toFixed(1) + ' pp)';
-        } else {
-          b.className = 'badge badge-red';
-          b.textContent = 'Gap ' + (p.mscp - p.targetPct).toFixed(1) + ' pp';
-        }
-      }
-      if ($('leasScenarioNote')) {
-        if (p.neededAccDo > 0) {
-          text('leasScenarioNote', 'Skenario target ' + p.targetPct + '%: butuh tambahan minimal ' + fmt(p.neededAccDo) + ' DO ACC (asumsi Non-ACC tetap). CASH & leasing kosong tidak masuk denominator.');
-        } else if (p.mscp !== null && p.mscp >= p.targetPct) {
-          text('leasScenarioNote', 'MSCP ACC telah melampaui target ' + p.targetPct + '% (' + fmt(p.acc) + ' ACC dari ' + fmt(p.credit) + ' DO kredit).');
-        } else {
-          text('leasScenarioNote', 'CASH dan leasing kosong dikecualikan dari denominator MSCP ACC.');
-        }
-      }
-
-      const renderMscpGroupTable = (tbodyId, list) => {
-        const tb = $(tbodyId);
-        if (!tb) return;
-        if (!list || !list.length) {
-          showEmpty(tb, 5, 'Belum ada realisasi DO pada periode aktif.');
-          return;
-        }
-        tb.replaceChildren(...list.map(g => {
-          const tr = node('tr');
-          const mscpTd = node('td', 'num');
-          const cls = g.mscp === null ? 'badge-slate' : g.mscp >= p.targetPct ? 'badge-green' : 'badge-amber';
-          mscpTd.append(node('span', 'badge ' + cls, g.mscp !== null ? pct(g.mscp) : '—'));
-          tr.append(
-            tableText(g.label, 'col-nowrap'),
-            tableText(fmt(g.acc), 'num'),
-            tableText(fmt(g.credit), 'num'),
-            tableText(fmt(g.cash), 'num'),
-            mscpTd
-          );
-          return tr;
-        }));
-      };
-      renderMscpGroupTable('leasingByTeamBody', p.byTeam);
-      renderMscpGroupTable('leasingByAreaBody', p.byArea);
+      text('leasKpiTarget', p.targetPct ? 'Target ' + p.targetPct + '%' : 'Target belum ditetapkan');
 
       destroyChart('leasingDonut');
       destroyChart('leasingBar');
@@ -1318,30 +1091,11 @@
       const ms = data.marketSummary || { hasData: false, detailRows: [], daihatsuRows: [] };
       const logs = state.dashboardLogs || {};
       const comp = Array.isArray(logs.kompetitor) ? logs.kompetitor : [];
-      const hasAnyMarketData = ms.hasData || comp.length > 0;
 
-      setKpiDisplay('mktKpiTotal', ms.totalMarket !== null ? fmt(ms.totalMarket) : 'Belum diinput', ms.totalMarket === null);
-      setKpiDisplay('mktKpiDaihatsu', ms.marketDaihatsu !== null ? fmt(ms.marketDaihatsu) : 'Belum diinput', ms.marketDaihatsu === null);
+      text('mktKpiTotal', ms.totalMarket !== null ? fmt(ms.totalMarket) : 'Belum diinput');
+      text('mktKpiDaihatsu', ms.marketDaihatsu !== null ? fmt(ms.marketDaihatsu) : 'Belum diinput');
       text('mktKpiShare', ms.marketShare !== null ? pct(ms.marketShare) : '—');
       text('mktKpiRank', ms.rank !== null ? '#' + ms.rank : '—');
-
-      if ($('marketEmptyState')) $('marketEmptyState').hidden = hasAnyMarketData;
-      if ($('marketChartsGrid')) $('marketChartsGrid').hidden = !hasAnyMarketData;
-      if ($('marketShareChartCard')) $('marketShareChartCard').hidden = !ms.daihatsuRows.length;
-      if ($('competitorChartCard')) $('competitorChartCard').hidden = !comp.length;
-
-      if ($('gotoLogMarketBtn') && !$('gotoLogMarketBtn').dataset.bound) {
-        $('gotoLogMarketBtn').dataset.bound = '1';
-        $('gotoLogMarketBtn').addEventListener('click', () => {
-          if (typeof switchView === 'function') switchView('logs', 'market');
-        });
-      }
-      if ($('gotoLogKompBtn') && !$('gotoLogKompBtn').dataset.bound) {
-        $('gotoLogKompBtn').dataset.bound = '1';
-        $('gotoLogKompBtn').addEventListener('click', () => {
-          if (typeof switchView === 'function') switchView('logs', 'kompetitor');
-        });
-      }
 
       destroyChart('marketShare');
       destroyChart('competitor');
@@ -1613,8 +1367,8 @@
       refreshIcons();
     }
 
-    function updateExportButtons(branchData = null) {
-      const f = currentFilter(true);
+    function updateExportButtons() {
+      const f = currentFilter();
       const spec = resolvePeriodSpec(f.month, f.year);
       const isSingle = spec.isSingleMonth && !spec.isAllYears;
       const ready = isSingle && (DEMO_MODE ? state.masterReady && state.rowsReady && !state.rowsLoading : state.masterReady);
@@ -1623,40 +1377,6 @@
       const label = isSingle ? spec.label : (spec.label + ' — Pilih 1 bulan & 1 tahun untuk export Excel');
       text('exportPeriodText', label);
       text('exportOsrPeriodText', label);
-
-      const safeSlug = isSingle ? (f.month + '_' + f.year).replace(/[^A-Z0-9_]+/gi, '_') : 'PILIH_BULAN';
-      if ($('exportMonFilename')) text('exportMonFilename', isSingle ? 'Monitoring_D660_' + safeSlug + '.xlsx' : '—');
-      if ($('exportOsrFilename')) text('exportOsrFilename', isSingle ? 'OSR_D660_' + safeSlug + '.xlsx' : '—');
-
-      if (branchData && $('exportChecklistGrid')) {
-        const logs = state.dashboardLogs || {};
-        const hasSalesTarget = Array.isArray(state.dashboardSalesTargets) && state.dashboardSalesTargets.some(s => Number(s.targetDo || 0) > 0);
-        const hasUnit = Array.isArray(logs.unit) && logs.unit.length > 0;
-        const hasPeriode = Boolean(logs.periode && Number(logs.periode.HARI_KERJA || 0) > 0);
-        const hasMarket = Array.isArray(logs.market) && logs.market.length > 0;
-        const hasKomp = Array.isArray(logs.kompetitor) && logs.kompetitor.length > 0;
-        const checks = [
-          { label: 'Transaksi SPK', ok: branchData.rows.length > 0, detail: fmt(branchData.totals.spk) + ' SPK · ' + fmt(branchData.totals.do) + ' DO' },
-          { label: 'Target Sales', ok: hasSalesTarget, detail: hasSalesTarget ? 'Tersedia' : 'Belum diinput' },
-          { label: 'Stok Unit', ok: hasUnit, detail: hasUnit ? logs.unit.length + ' tipe' : 'Belum diinput' },
-          { label: 'Hari Kerja', ok: hasPeriode, detail: hasPeriode ? logs.periode.HARI_KERJA + ' hari' : 'Belum diinput' },
-          { label: 'Market & Komp.', ok: hasMarket || hasKomp, detail: (hasMarket ? 'Polreg ✓ ' : '') + (hasKomp ? 'Komp ✓' : (!hasMarket ? 'Belum diinput' : '')) }
-        ];
-        $('exportChecklistGrid').replaceChildren(...checks.map(c => {
-          const item = node('div', 'readiness-item');
-          const top = node('div', 'readiness-item-top');
-          top.append(node('span', 'readiness-title', c.label), node('span', 'badge ' + (c.ok ? 'badge-green' : 'badge-amber'), c.ok ? 'Siap' : 'Belum'));
-          item.append(top, node('span', 'readiness-detail', c.detail));
-          return item;
-        }));
-        if ($('exportSummaryLine')) {
-          text('exportSummaryLine',
-            'Ringkasan Cabang Penuh D660 (' + spec.label + '): ' +
-            fmt(branchData.totals.spk) + ' SPK Resmi · ' +
-            fmt(branchData.totals.do) + ' DO · ' +
-            fmt(branchData.totals.os) + ' O/S · MSCP ' + pct(branchData.pricing.mscp));
-        }
-      }
     }
 
     function renderSpkOsSkeleton() {
@@ -1713,19 +1433,7 @@
         state.dashboardConfig,
         { officialSources, logPeriode, logs: state.dashboardLogs }
       );
-      // Cakupan Cabang Penuh (area = ALL, tanpa advanced filter) khusus untuk Analisis Produk, Pasar, dan Export
-      const isFilteredScope = filter.area !== 'ALL' || Boolean(filter.advanced && Object.values(filter.advanced).some(v => v && v !== 'ALL'));
-      const branchData = isFilteredScope
-        ? calculateDashboard(
-          state.rows,
-          effectiveSales,
-          { month: filter.month, year: filter.year, area: 'ALL', advanced: null },
-          state.dashboardConfig,
-          { officialSources, logPeriode, logs: state.dashboardLogs }
-        )
-        : data;
       state.lastData = data;
-      state.lastBranchData = branchData;
 
       const sync = state.lastSyncAt
         ? 'Terakhir diperbarui: ' + new Intl.DateTimeFormat('id-ID', {
@@ -1738,8 +1446,7 @@
         }).format(state.lastSyncAt) + ' WIB'
         : '—';
       text('dataStatus', DEMO_MODE ? 'Mode Demo · ' + sync : sync);
-      const headerSummaryData = (state.tab === 'product' || state.tab === 'market' || state.tab === 'export') ? branchData : data;
-      text('periodCount', fmt(headerSummaryData.totals.spk) + ' SPK Resmi · ' + fmt(headerSummaryData.totals.do) + ' DO · ' + fmt(headerSummaryData.activeSales.length) + ' sales');
+      text('periodCount', fmt(data.totals.spk) + ' SPK Resmi · ' + fmt(data.totals.do) + ' DO · ' + fmt(data.activeSales.length) + ' sales');
 
       $('yearWarning').hidden = data.unverifiedYearRows.length === 0;
       text(
@@ -1749,19 +1456,17 @@
 
       setKpis(data);
       renderInsightBanner(data);
-      renderAreaPerformance(data);
       renderCumulativeChart(data);
       renderPriorities(data);
       renderTeamPerformance(data);
       renderRadar(data);
       renderTopSales(data);
       renderPeople(data);
-      renderProduct(branchData);
+      renderProduct(data);
       renderPricing(data);
       renderActivity(data);
       renderSpkOsTable(data);
-      renderMarketView(branchData);
-      updateExportButtons(branchData);
+      renderMarketView(data);
       refreshIcons();
     }
 

@@ -202,13 +202,13 @@
     const isSingle = spec.isSingleMonth && !spec.isAllYears;
     const monthNum = isSingle ? spec.months[0] : 0;
 
-    // Ambil seluruh SPK & log cabang penuh (area: 'ALL') agar Analisis Produk, Pasar & Export tidak terpotong filter area
+    // Ambil seluruh SPK untuk mendukung N-2/N-1/N, Q1-Q4, Semester 1-2, Semua Bulan/Tahun & carry-over O/S
     const [allSpkRes, dashRes] = await Promise.all([
       gasRequest('getSpk', { branch: state.branch, timeoutMs: 28000 }).catch(() => null),
       isSingle
         ? gasRequest('getDashboard', {
           branch: state.branch,
-          query: { tahun: year, bulan: monthNum, area: 'ALL' },
+          query: { tahun: year, bulan: monthNum, area: area || 'ALL' },
           timeoutMs: 28000
         }).catch(() => null)
         : Promise.resolve(null)
@@ -247,10 +247,7 @@
     return { ok: true };
   }
 
-  const dashboardUI = App.AdminDashboard.create(state, {
-    switchView: (viewKey, subTab) => switchView(viewKey, subTab),
-    getViewMeta: key => VIEW_META[key] || VIEW_META.dashboard
-  });
+  const dashboardUI = App.AdminDashboard.create(state);
   const logsUI = App.AdminLogs.create(state, {
     toast,
     refreshDashboard: () => loadRows()
@@ -380,7 +377,7 @@
     $('sidebarBackdrop').hidden = true;
   }
 
-  function switchView(viewKey, subTab = null) {
+  function switchView(viewKey) {
     if (!VIEW_META[viewKey]) return;
     if (state.tab === 'logs' && viewKey !== 'logs' && logsUI && typeof logsUI.isDirty === 'function' && logsUI.isDirty()) {
       const ok = global.confirm('Ada perubahan pada Input Log Bulanan yang belum disimpan. Yakin ingin pindah halaman?');
@@ -410,27 +407,15 @@
       $('advancedFilterPanel').hidden = true;
       if ($('advancedFilterToggle')) $('advancedFilterToggle').setAttribute('aria-expanded', 'false');
     }
-    const scopePill = $('scopeNoticePill');
-    if (scopePill) {
-      scopePill.hidden = meta.showAreaAndAdv || !meta.showFilters;
-      scopePill.textContent = 'Cakupan: Cabang Penuh (D660)';
-    }
     closeMobileSidebar();
-
-    // Reset scroll position ke atas setiap perpindahan menu
-    try { global.scrollTo({ top: 0, behavior: 'instant' }); } catch (_) { global.scrollTo(0, 0); }
 
     if (viewKey === 'spvform') {
       const frame = $('spvFormFrame');
       if (frame && !frame.dataset.loaded) {
         frame.src = 'spv.html?embed=1';
         frame.dataset.loaded = '1';
-      } else if (frame && frame.contentWindow) {
-        const targetOrigin = (global.location && global.location.origin && global.location.origin !== 'null') ? global.location.origin : '*';
-        try { frame.contentWindow.postMessage({ type: 'SPV_PING_HEIGHT' }, targetOrigin); } catch (_) {}
       }
     } else if (viewKey === 'logs') {
-      if (subTab && typeof logsUI.setSubTab === 'function') logsUI.setSubTab(subTab);
       logsUI.ensureLoaded();
     } else if (viewKey === 'master') {
       masterUI.renderMaster();
@@ -741,23 +726,8 @@
     }
 
     global.addEventListener('message', event => {
-      if (!event || !event.data || typeof event.data !== 'object') return;
-      const frame = $('spvFormFrame');
-      if (!frame || !frame.contentWindow || event.source !== frame.contentWindow) return;
-      const expectedOrigin = global.location ? global.location.origin : '';
-      const originValid = expectedOrigin === 'null'
-        ? (event.origin === 'null' || event.origin === '')
-        : event.origin === expectedOrigin;
-      if (!originValid) return;
-
-      const msgType = String(event.data.type || '');
-      if (msgType === 'SPK_MUTATED') {
+      if (event && event.data && event.data.type === 'SPK_MUTATED') {
         state.spvMutated = true;
-      } else if (msgType === 'SPV_HEIGHT') {
-        const h = Number(event.data.height);
-        if (Number.isFinite(h) && h >= 420 && h <= 4200) {
-          frame.style.height = Math.ceil(h + 24) + 'px';
-        }
       }
     });
 

@@ -263,39 +263,8 @@
       refreshIcons();
     }
 
-    function renderDataQualitySummary() {
-      const box = $('masterQualitySummary');
-      if (!box) return;
-      const list = state.draftSales || [];
-      const active = list.filter(s => upper(s.statusAktif || 'AKTIF') !== 'NONAKTIF');
-      const noTeam = active.filter(s => !textValue(s.team)).length;
-      const noArea = active.filter(s => !textValue(s.area)).length;
-      const incomplete = active.filter(s => {
-        const npk = textValue(s.npk);
-        const tgl = textValue(s.tglMasuk);
-        const bad = v => !v || /^(?:[-—]+|\(kosong\)|\(konfirmasi\))$/i.test(v);
-        return bad(npk) || bad(tgl) || !textValue(s.team) || !textValue(s.area) || !textValue(s.grade);
-      }).length;
-      const teamCounts = new Map();
-      active.forEach(s => {
-        const t = textValue(s.team) || 'Tanpa Tim';
-        teamCounts.set(t, (teamCounts.get(t) || 0) + 1);
-      });
-      const teamSummary = [...teamCounts.entries()]
-        .sort((a, b) => b[1] - a[1])
-        .map(([k, v]) => k + ': ' + v)
-        .join(' · ') || '—';
-
-      if ($('mqActiveSales')) text('mqActiveSales', fmt(active.length));
-      if ($('mqNoTeam')) text('mqNoTeam', fmt(noTeam));
-      if ($('mqNoArea')) text('mqNoArea', fmt(noArea));
-      if ($('mqIncomplete')) text('mqIncomplete', fmt(incomplete));
-      if ($('mqTeamDist')) text('mqTeamDist', teamSummary);
-    }
-
     function renderMaster() {
       updateMasterControls();
-      renderDataQualitySummary();
       renderSalesEditor();
       renderDropdownCards();
     }

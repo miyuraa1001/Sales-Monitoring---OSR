@@ -326,7 +326,7 @@
           (res.updated !== undefined ? ' · ' + (res.updated + (res.inserted || 0)) + ' baris diproses (UPSERT).' : '')
         );
         await loadLogs(false);
-        if (typeof refreshDashboard === 'function') {
+        if (logType === 'sales' && typeof refreshDashboard === 'function') {
           refreshDashboard(false);
         }
       } catch (err) {
@@ -645,15 +645,8 @@
       saveBtn.append(icon('save'), node('span', '', 'Simpan Log Periode'));
       head.append(titleGroup, saveBtn);
 
-      const existing = logState.data.periode || null;
-      const isSaved = Boolean(existing && existing.HARI_KERJA !== undefined && existing.HARI_KERJA !== '' && Number(existing.HARI_KERJA) > 0);
+      const existing = logState.data.periode || {};
       const body = node('div', 'card-body log-form-grid');
-
-      const statusBanner = node('div', 'info-callout field-wide');
-      statusBanner.textContent = isSaved
-        ? 'Status tersimpan di database: Hari Kerja = ' + existing.HARI_KERJA + ' hari (sinkron dengan Dashboard).'
-        : 'Belum tersimpan di database untuk periode ini. Dashboard akan menampilkan "Belum ditetapkan" sampai Anda mengisi dan menyimpan form ini.';
-      body.append(statusBanner);
 
       const hkWrap = node('div', 'field');
       const hkLabel = node('label', 'field-label', 'Jumlah Hari Kerja');
@@ -663,8 +656,7 @@
       hkInput.type = 'number';
       hkInput.min = '1';
       hkInput.max = '31';
-      hkInput.placeholder = 'Contoh: 25';
-      hkInput.value = isSaved ? String(existing.HARI_KERJA) : '';
+      hkInput.value = existing.HARI_KERJA !== undefined && existing.HARI_KERJA !== '' ? String(existing.HARI_KERJA) : '25';
       hkWrap.append(hkLabel, hkInput);
 
       const probWrap = node('div', 'field field-wide');
@@ -674,7 +666,7 @@
       probInput.id = 'logIdentifikasiMasalah';
       probInput.rows = 4;
       probInput.placeholder = 'Catat kendala utama cabang pada bulan ini (leasing, stok, manpower, dll.)';
-      probInput.value = textValue(existing && existing.IDENTIFIKASI_MASALAH);
+      probInput.value = textValue(existing.IDENTIFIKASI_MASALAH);
       probWrap.append(probLabel, probInput);
 
       const noteWrap = node('div', 'field field-wide');
@@ -684,24 +676,18 @@
       noteInput.id = 'logCatatanOsr';
       noteInput.rows = 4;
       noteInput.placeholder = 'Ringkasan arahan / tindak lanjut OSR bulanan';
-      noteInput.value = textValue(existing && existing.CATATAN_OSR);
+      noteInput.value = textValue(existing.CATATAN_OSR);
       noteWrap.append(noteLabel, noteInput);
 
       body.append(hkWrap, probWrap, noteWrap);
 
-      if (existing && existing.UPDATED_AT) {
+      if (existing.UPDATED_AT) {
         body.append(node('p', 'log-meta field-wide', 'Terakhir diperbarui: ' + existing.UPDATED_AT + (existing.UPDATED_BY ? ' oleh ' + existing.UPDATED_BY : '')));
       }
 
       saveBtn.addEventListener('click', () => {
-        const hkVal = integerTarget(hkInput.value);
-        if (!hkVal || hkVal < 1 || hkVal > 31) {
-          toast('error', 'Hari kerja belum valid', 'Masukkan jumlah hari kerja antara 1 s/d 31 hari.');
-          hkInput.focus();
-          return;
-        }
         saveLog('periode', [{
-          HARI_KERJA: hkVal,
+          HARI_KERJA: integerTarget(hkInput.value) || 25,
           IDENTIFIKASI_MASALAH: textValue(probInput.value),
           CATATAN_OSR: textValue(noteInput.value)
         }], saveBtn, 'Simpan Log Periode');
@@ -903,109 +889,6 @@
        Main Render & Init
        ====================================================================== */
 
-    function computeReadiness() {
-      const sales = logState.data.sales || [];
-      const salesWithTarget = sales.filter(s => integerTarget(s.TARGET_DO) > 0).length;
-      const salesStatus = !sales.length ? 'empty' : (salesWithTarget < sales.length ? 'partial' : 'complete');
-
-      const unit = logState.data.unit || [];
-      const unitWithValues = unit.filter(u => UNIT_FIELDS.some(f => integerTarget(u[f.key]) > 0)).length;
-      const unitStatus = !unit.length ? 'empty' : (unitWithValues === 0 ? 'partial' : 'complete');
-
-      const per = logState.data.periode;
-      const perHasHk = Boolean(per && integerTarget(per.HARI_KERJA) > 0);
-      const perHasNotes = Boolean(per && (textValue(per.IDENTIFIKASI_MASALAH) || textValue(per.CATATAN_OSR)));
-      const perStatus = !perHasHk ? 'empty' : (perHasNotes ? 'complete' : 'partial');
-
-      const mkt = logState.data.market || [];
-      const mktHasTotal = mkt.some(m => upper(m.TIPE_MOBIL) === 'TOTAL_ALL' && m.TOTAL_MARKET !== '');
-      const mktStatus = !mkt.length ? 'empty' : (mktHasTotal ? 'complete' : 'partial');
-
-      const komp = logState.data.kompetitor || [];
-      const kompWithDo = komp.filter(k => integerTarget(k.TOTAL_DO) > 0).length;
-      const kompStatus = !komp.length ? 'empty' : (kompWithDo > 0 ? 'complete' : 'partial');
-
-      return [
-        { key: 'sales', label: 'Target & Komitmen Sales', status: salesStatus, detail: sales.length ? salesWithTarget + '/' + sales.length + ' sales bertarget' : 'Klik untuk isi target sales' },
-        { key: 'unit', label: 'Stok & Aktivitas Unit', status: unitStatus, detail: unit.length ? unitWithValues + '/' + unit.length + ' tipe terisi' : 'Klik untuk isi stok unit' },
-        { key: 'periode', label: 'Hari Kerja & Catatan OSR', status: perStatus, detail: perHasHk ? per.HARI_KERJA + ' hari kerja' : 'Klik untuk isi hari kerja' },
-        { key: 'market', label: 'Market Polreg', status: mktStatus, detail: mkt.length ? mkt.length + ' baris market' : 'Klik untuk isi data Polreg' },
-        { key: 'kompetitor', label: 'DO Kompetitor', status: kompStatus, detail: komp.length ? kompWithDo + ' dealer terisi' : 'Klik untuk isi DO kompetitor' }
-      ];
-    }
-
-    function renderReadinessChecklist() {
-      const host = $('osrReadinessChecklist');
-      if (!host) return;
-      const items = computeReadiness();
-      const completeCount = items.filter(i => i.status === 'complete').length;
-      const badgeMap = {
-        complete: ['badge-green', 'Lengkap'],
-        partial: ['badge-amber', 'Sebagian'],
-        empty: ['badge-slate', 'Belum diinput']
-      };
-      host.replaceChildren(
-        ...items.map(item => {
-          const btn = node('button', 'readiness-item' + (logState.subTab === item.key ? ' is-active' : ''));
-          btn.type = 'button';
-          const top = node('div', 'readiness-item-top');
-          const [bCls, bLbl] = (logState.dirty && logState.subTab === item.key)
-            ? ['badge-red', 'Belum disimpan']
-            : badgeMap[item.status];
-          top.append(node('span', 'readiness-title', item.label), node('span', 'badge ' + bCls, bLbl));
-          btn.append(top, node('span', 'readiness-detail', item.detail));
-          btn.addEventListener('click', () => {
-            logState.subTab = item.key;
-            render();
-          });
-          return btn;
-        })
-      );
-      if ($('osrReadinessSummary')) {
-        $('osrReadinessSummary').textContent = completeCount + ' dari ' + items.length + ' komponen OSR lengkap';
-      }
-    }
-
-    function attachExcelPasteSupport(container) {
-      const tables = container.querySelectorAll('table.log-table');
-      tables.forEach(table => {
-        table.addEventListener('paste', event => {
-          const target = event.target;
-          if (!target || target.tagName !== 'INPUT') return;
-          const text = (event.clipboardData || global.clipboardData)?.getData('text') || '';
-          if (!text.includes('\t') && !text.includes('\n')) return;
-          event.preventDefault();
-          const lines = text.replace(/\r/g, '').split('\n').filter(Boolean);
-          const startTd = target.closest('td');
-          const startTr = target.closest('tr');
-          if (!startTd || !startTr) return;
-          const rows = [...table.querySelectorAll('tbody tr')];
-          const startRowIdx = rows.indexOf(startTr);
-          const startColIdx = [...startTr.children].indexOf(startTd);
-          if (startRowIdx < 0 || startColIdx < 0) return;
-
-          let filled = 0;
-          lines.forEach((line, rOff) => {
-            const tr = rows[startRowIdx + rOff];
-            if (!tr) return;
-            line.split('\t').forEach((cellVal, cOff) => {
-              const td = tr.children[startColIdx + cOff];
-              if (!td) return;
-              const inp = td.querySelector('input:not(:disabled)');
-              if (!inp) return;
-              const cleaned = inp.type === 'number' ? cellVal.replace(/[^\d.-]/g, '') : cellVal.trim();
-              inp.value = cleaned;
-              inp.dispatchEvent(new Event('input', { bubbles: true }));
-              filled++;
-            });
-          });
-          if (filled > 0) {
-            toast('info', 'Tempel dari Excel berhasil', filled + ' sel diperbarui. Klik Simpan untuk menyimpan ke database.');
-          }
-        });
-      });
-    }
-
     function renderSubTabs() {
       const nav = $('logSubTabs');
       nav.replaceChildren();
@@ -1022,7 +905,6 @@
     }
 
     function render() {
-      renderReadinessChecklist();
       renderSubTabs();
       const container = $('logsContent');
       container.replaceChildren();
@@ -1063,7 +945,6 @@
           renderKompetitorTab(container);
           break;
       }
-      attachExcelPasteSupport(container);
       refreshIcons();
     }
 
@@ -1141,20 +1022,12 @@
       render();
     }
 
-    function setSubTab(tabKey) {
-      if (LOG_TABS.some(t => t.key === tabKey)) {
-        logState.subTab = tabKey;
-        render();
-      }
-    }
-
     return {
       init,
       render,
       loadLogs,
       ensureLoaded,
       resetForBranch,
-      setSubTab,
       isDirty,
       clearDirty
     };

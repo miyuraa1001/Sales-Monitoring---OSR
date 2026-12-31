@@ -21,7 +21,7 @@
 
     function badgeFor(value) {
       const status = statusValue(value);
-      const classes = { PENDING: 'status-pending', VALID: 'status-valid', APPROVE: 'status-do', DO: 'status-do', CANCEL: 'status-cancel' };
+      const classes = { PENDING: 'status-pending', VALID: 'status-valid', DO: 'status-do', CANCEL: 'status-cancel' };
       return node('span', 'status-badge ' + (classes[status] || 'status-unknown'), status || '—');
     }
 
@@ -150,7 +150,6 @@
       }
 
       const filter = $('filterStatus').value;
-      const yearFilter = $('filterYearSpv') ? $('filterYearSpv').value : '';
       const teamFilter = ($('filterTeamWrap') && !$('filterTeamWrap').hidden && $('filterTeam')) ? $('filterTeam').value : '';
       const query = $('searchInput').value.trim().toLocaleLowerCase('id-ID');
       let allowedTeamSales = null;
@@ -165,17 +164,13 @@
       const filtered = state.rows.filter(row => {
         const matchesStatus = !filter || statusValue(fieldValue(row, 'status')) === filter;
         if (!matchesStatus) return false;
-        if (yearFilter) {
-          const rYear = textValue(fieldValue(row, 'tahun')) || (/(?:^|\D)(20\d{2})(?:\D|$)/.exec(textValue(fieldValue(row, 'tgl'))) || [])[1] || '';
-          if (rYear !== yearFilter) return false;
-        }
         if (teamFilter) {
           const rowSf = textValue(fieldValue(row, 'sf'));
           const sfOk = typeof teamMatches === 'function' ? teamMatches(rowSf, teamFilter) : rowSf.toUpperCase() === teamFilter.toUpperCase();
           const salesOk = allowedTeamSales ? allowedTeamSales.has(nameKey(fieldValue(row, 'sales'))) : false;
           if (!sfOk && !salesOk) return false;
         }
-        const searchable = [fieldValue(row, 'namaCustomer'), fieldValue(row, 'sales'), fieldValue(row, 'tipe'), fieldValue(row, 'leasing')]
+        const searchable = [fieldValue(row, 'namaCustomer'), fieldValue(row, 'sales')]
           .map(textValue)
           .join(' ')
           .toLocaleLowerCase('id-ID');
@@ -208,8 +203,6 @@
         return;
       }
       state.selectedId = idSpk;
-      state.selectedOriginalStatus = statusValue(fieldValue(row, 'status'));
-      state.selectedOriginalTglDo = textValue(fieldValue(row, 'tglDo'));
       state.previousFocus = trigger;
 
       const customer = textValue(fieldValue(row, 'namaCustomer')) || 'Customer';
@@ -237,7 +230,7 @@
 
       EDIT_FIELDS.forEach(field => {
         const value = fieldValue(row, field.name);
-        setField('update', field.name, ['tglApprove', 'planDo', 'tglDo'].includes(field.name) ? formatDateForEdit(value) : value);
+        setField('update', field.name, field.name === 'tglApprove' || field.name === 'planDo' ? formatDateForEdit(value) : value);
       });
 
       $('updateError').hidden = true;

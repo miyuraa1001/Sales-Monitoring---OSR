@@ -314,8 +314,7 @@
         }
         ok = true;
         if (global.parent && global.parent !== global) {
-          const targetOrigin = (global.location && global.location.origin && global.location.origin !== 'null') ? global.location.origin : '*';
-          try { global.parent.postMessage({ type: 'SPK_MUTATED' }, targetOrigin); } catch (_) {}
+          try { global.parent.postMessage({ type: 'SPK_MUTATED' }, '*'); } catch (_) {}
         }
       } catch (err) {
         $('teamModalError').textContent = err.message || 'Gagal menyimpan data sales.';
