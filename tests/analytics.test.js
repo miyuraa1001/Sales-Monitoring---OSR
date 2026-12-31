@@ -240,5 +240,33 @@ test('11. Filter periode Semua Bulan, Semester 1/2, Q1–Q4, dan Semua Tahun ber
   assert.strictEqual(resAll.cumulative.mode, 'yearly');
 });
 
+test('12. Executive Intelligence: 4 Area D660, Grade, Aging Buckets, Skenario MSCP ACC & Rekomendasi', () => {
+  const res = analytics.calculateDashboard(
+    SAMPLE_ROWS,
+    SAMPLE_SALES,
+    { month: 'DESEMBER', year: '2026', area: 'ALL' },
+    { mscpTargetPct: 60 },
+    { referenceDate: '2026-12-30' }
+  );
+  // 4 Area resmi D660 selalu terwakili
+  assert.strictEqual(res.areas.length, 4);
+  const ayani = res.areas.find(a => a.area === 'A.YANI');
+  assert.ok(ayani && ayani.do === 2);
+
+  // Grade sales tersedia
+  assert.ok(res.grades.length >= 2);
+  assert.ok(res.statusDistribution.some(s => s.key === 'DO' && s.count === 3));
+
+  // Aging buckets konsisten dengan total outstanding
+  const b = res.radar.agingBuckets;
+  assert.strictEqual(b.d0_7 + b.d8_14 + b.d15_30 + b.d31_plus + b.unknown, res.radar.total);
+
+  // MSCP ACC 1/2 = 50% (< 60%) -> butuh minimal 1 tambahan DO ACC ((1+1)/(2+1) = 66.7% >= 60%)
+  assert.strictEqual(res.pricing.neededAccDo, 1);
+  assert.ok(res.pricing.byTeam.length >= 1);
+  assert.ok(res.pricing.byArea.length >= 1);
+  assert.ok(Array.isArray(res.recommendations) && res.recommendations.length >= 1);
+});
+
 console.log('\nHasil: ' + passed + ' PASS, ' + failed + ' FAIL\n');
 if (failed > 0) process.exit(1);

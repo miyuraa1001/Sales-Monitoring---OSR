@@ -643,6 +643,14 @@
     const osPendingCount = outstandingItems.filter(i => statusOf(i.row) === 'PENDING').length;
     const osCarryOverCount = outstandingItems.filter(i => i.isCarryOver).length;
 
+    const agingBuckets = {
+      d0_7: outstandingItems.filter(i => i.agingDays !== null && i.agingDays <= 7).length,
+      d8_14: outstandingItems.filter(i => i.agingDays !== null && i.agingDays >= 8 && i.agingDays <= 14).length,
+      d15_30: outstandingItems.filter(i => i.agingDays !== null && i.agingDays >= 15 && i.agingDays <= 30).length,
+      d31_plus: outstandingItems.filter(i => i.agingDays !== null && i.agingDays > 30).length,
+      unknown: outstandingItems.filter(i => i.agingDays === null).length
+    };
+
     const radar = {
       total: outstandingItems.length,
       valid: osValidCount,
@@ -656,11 +664,20 @@
       stock: outstandingItems.filter(i => !i.readyToDo && i.stock).length,
       other: outstandingItems.filter(i => i.other).length,
       agingThreshold,
+      agingBuckets,
       historicalSnapshotNote: isSelectedPastMonth
         ? 'Outstanding menampilkan status transaksi terkini (bukan snapshot akhir bulan historis).'
         : '',
       items: outstandingItems
     };
+
+    const statusDistribution = [
+      { key: 'DO', label: 'DO', count: doRows.length, pct: ratio(doRows.length, rows.length) },
+      { key: 'APPROVE', label: 'APPROVE', count: approveRows.length, pct: ratio(approveRows.length, rows.length) },
+      { key: 'VALID', label: 'VALID', count: validRows.length, pct: ratio(validRows.length, rows.length) },
+      { key: 'PENDING', label: 'PENDING', count: pendingRows.length, pct: ratio(pendingRows.length, rows.length) },
+      { key: 'CANCEL', label: 'CANCEL', count: cancelRows.length, pct: ratio(cancelRows.length, rows.length) }
+    ];
 
     // 7. Totals & KPI Sekunder
     const totals = {
@@ -694,19 +711,43 @@
     const pricingRows = pricingBasis === 'DO' ? doRows : spkRows;
     const pricing = { acc: 0, nonacc: 0, cash: 0, unknown: 0, basis: pricingBasis, targetPct: mscpTargetPct };
     const leasingBreakdownMap = new Map();
+    const leasingByTeamMap = new Map();
+    const leasingByAreaMap = new Map();
     pricingRows.forEach(row => {
       const cls = classifyLeasing(row);
       pricing[cls]++;
       const lName = upper(leasingOf(row)) || 'TIDAK TERISI';
       if (!leasingBreakdownMap.has(lName)) leasingBreakdownMap.set(lName, { label: lName, cls, count: 0 });
       leasingBreakdownMap.get(lName).count++;
+
+      const tName = textValue(rowTeam(row, salesLookup)) || 'Tanpa Tim';
+      if (!leasingByTeamMap.has(tName)) leasingByTeamMap.set(tName, { label: tName, acc: 0, nonacc: 0, cash: 0, unknown: 0 });
+      leasingByTeamMap.get(tName)[cls]++;
+
+      const aName = rowArea(row, salesLookup) || 'LAINNYA';
+      if (!leasingByAreaMap.has(aName)) leasingByAreaMap.set(aName, { label: aName, acc: 0, nonacc: 0, cash: 0, unknown: 0 });
+      leasingByAreaMap.get(aName)[cls]++;
     });
     pricing.credit = pricing.acc + pricing.nonacc;
     pricing.known = pricing.credit + pricing.cash;
     pricing.mscp = ratio(pricing.acc, pricing.credit);
+    pricing.gapPp = (pricing.mscp !== null && mscpTargetPct > 0) ? (pricing.mscp - mscpTargetPct) : null;
+    // Tambahan DO ACC murni agar MSCP ACC mencapai targetPct (jika saat ini di bawah target)
+    if (pricing.credit > 0 && mscpTargetPct > 0 && mscpTargetPct < 100 && pricing.mscp !== null && pricing.mscp < mscpTargetPct) {
+      const tRatio = mscpTargetPct / 100;
+      pricing.neededAccDo = Math.max(1, Math.ceil((tRatio * pricing.credit - pricing.acc) / (1 - tRatio)));
+    } else {
+      pricing.neededAccDo = 0;
+    }
     pricing.breakdown = [...leasingBreakdownMap.values()].sort((a, b) => b.count - a.count || a.label.localeCompare(b.label, 'id'));
+    const finalizeMscpGroup = map => [...map.values()].map(g => {
+      const credit = g.acc + g.nonacc;
+      return { ...g, credit, total: credit + g.cash + g.unknown, mscp: ratio(g.acc, credit) };
+    }).sort((a, b) => (b.mscp ?? -1) - (a.mscp ?? -1) || b.credit - a.credit || a.label.localeCompare(b.label, 'id'));
+    pricing.byTeam = finalizeMscpGroup(leasingByTeamMap);
+    pricing.byArea = finalizeMscpGroup(leasingByAreaMap);
 
-    // 9. Performa Sales & Tim SPV (Identitas stabil dari Log_Sales_Bulanan / Master_Data)
+    // 9. Performa Sales, Tim SPV, 4 Area D660, & Grade
     const peopleMap = new Map();
     activeSales.forEach(sales => {
       peopleMap.set(nameKey(sales.nama), {
@@ -714,6 +755,7 @@
         spk: 0,
         do: 0,
         pending: 0,
+        os: 0,
         inMaster: true
       });
     });
@@ -733,6 +775,7 @@
           spk: 0,
           do: 0,
           pending: 0,
+          os: 0,
           inMaster: false
         });
       }
@@ -743,11 +786,22 @@
       if (st === 'PENDING') item.pending++;
     });
 
+    // Hitung Outstanding Aktif (termasuk carry-over) per sales
+    outstandingItems.forEach(oItem => {
+      const name = salesOf(oItem.row) || 'Tidak terisi';
+      const key = nameKey(name);
+      if (peopleMap.has(key)) {
+        peopleMap.get(key).os++;
+      }
+    });
+
     const people = [...peopleMap.values()].map(item => ({
       ...item,
       targetDoDisplay: item.targetDo > 0 ? item.targetDo : null,
       ach: item.targetDo > 0 ? ratio(item.do, item.targetDo) : null,
-      risk: item.inMaster && (item.do === 0 || (item.targetDo > 0 && item.do / item.targetDo < 0.5))
+      gapDo: item.targetDo > 0 ? Math.max(0, item.targetDo - item.do) : null,
+      conversion: ratio(item.do, item.spk),
+      risk: item.inMaster && item.targetDo > 0 && (item.do === 0 || item.do / item.targetDo < 0.5)
     }));
 
     const teamMap = new Map();
@@ -760,6 +814,7 @@
           salesCount: 0,
           spk: 0,
           do: 0,
+          os: 0,
           targetSpk: 0,
           targetDo: 0,
           configuredDoCount: 0
@@ -769,6 +824,7 @@
       t.salesCount++;
       t.spk += p.spk;
       t.do += p.do;
+      t.os += p.os;
       t.targetSpk += integerTarget(p.targetSpk);
       if (integerTarget(p.targetDo) > 0) {
         t.targetDo += integerTarget(p.targetDo);
@@ -781,9 +837,86 @@
         ...t,
         targetDoDisplay: t.configuredDoCount > 0 ? t.targetDo : null,
         targetStatus: t.configuredDoCount === 0 ? 'unset' : (t.configuredDoCount < t.salesCount ? 'partial' : 'complete'),
-        ach: t.configuredDoCount > 0 ? ratio(t.do, t.targetDo) : null
+        ach: t.configuredDoCount > 0 ? ratio(t.do, t.targetDo) : null,
+        conversion: ratio(t.do, t.spk)
       }))
       .sort((a, b) => b.do - a.do || b.spk - a.spk || a.team.localeCompare(b.team, 'id'));
+
+    // Performa 4 Area D660 (A.YANI, NATAR, KALIANDA, TANJUNG BINTANG)
+    const OFFICIAL_AREAS = ['A.YANI', 'NATAR', 'KALIANDA', 'TANJUNG BINTANG'];
+    const areaMap = new Map(OFFICIAL_AREAS.map(a => [a, {
+      area: a, salesCount: 0, spk: 0, do: 0, os: 0, targetDo: 0, configuredDoCount: 0, acc: 0, credit: 0
+    }]));
+    activeSales.forEach(s => {
+      const a = normalizeArea(s.area);
+      if (!a) return;
+      if (!areaMap.has(a)) areaMap.set(a, { area: a, salesCount: 0, spk: 0, do: 0, os: 0, targetDo: 0, configuredDoCount: 0, acc: 0, credit: 0 });
+      const entry = areaMap.get(a);
+      entry.salesCount++;
+      if (integerTarget(s.targetDo) > 0) {
+        entry.targetDo += integerTarget(s.targetDo);
+        entry.configuredDoCount++;
+      }
+    });
+    spkRows.forEach(r => {
+      const a = rowArea(r, salesLookup);
+      if (!a) return;
+      if (!areaMap.has(a)) areaMap.set(a, { area: a, salesCount: 0, spk: 0, do: 0, os: 0, targetDo: 0, configuredDoCount: 0, acc: 0, credit: 0 });
+      areaMap.get(a).spk++;
+    });
+    doRows.forEach(r => {
+      const a = rowArea(r, salesLookup);
+      if (!a) return;
+      if (!areaMap.has(a)) areaMap.set(a, { area: a, salesCount: 0, spk: 0, do: 0, os: 0, targetDo: 0, configuredDoCount: 0, acc: 0, credit: 0 });
+      const entry = areaMap.get(a);
+      entry.do++;
+      const cls = classifyLeasing(r);
+      if (cls === 'acc') { entry.acc++; entry.credit++; }
+      else if (cls === 'nonacc') { entry.credit++; }
+    });
+    outstandingItems.forEach(o => {
+      const a = rowArea(o.row, salesLookup);
+      if (!a || !areaMap.has(a)) return;
+      areaMap.get(a).os++;
+    });
+    const areas = [...areaMap.values()].map(a => ({
+      ...a,
+      targetDoDisplay: a.configuredDoCount > 0 ? a.targetDo : null,
+      ach: a.configuredDoCount > 0 ? ratio(a.do, a.targetDo) : null,
+      conversion: ratio(a.do, a.spk),
+      mscp: ratio(a.acc, a.credit)
+    }));
+
+    // Performa berdasarkan Grade (C3, S3, S2, S1, S0)
+    const gradeOrder = ['C3', 'S3', 'S2', 'S1', 'S0'];
+    const gradeMap = new Map();
+    people.filter(p => p.inMaster).forEach(p => {
+      const g = upper(p.grade) || 'LAINNYA';
+      if (!gradeMap.has(g)) gradeMap.set(g, { grade: g, salesCount: 0, spk: 0, do: 0, targetDo: 0, configuredDoCount: 0 });
+      const entry = gradeMap.get(g);
+      entry.salesCount++;
+      entry.spk += p.spk;
+      entry.do += p.do;
+      if (integerTarget(p.targetDo) > 0) {
+        entry.targetDo += integerTarget(p.targetDo);
+        entry.configuredDoCount++;
+      }
+    });
+    const grades = [...gradeMap.values()]
+      .map(g => ({
+        ...g,
+        avgDoPerSales: g.salesCount > 0 ? g.do / g.salesCount : 0,
+        conversion: ratio(g.do, g.spk),
+        ach: g.configuredDoCount > 0 ? ratio(g.do, g.targetDo) : null
+      }))
+      .sort((a, b) => {
+        const ia = gradeOrder.indexOf(a.grade);
+        const ib = gradeOrder.indexOf(b.grade);
+        if (ia >= 0 && ib >= 0) return ia - ib;
+        if (ia >= 0) return -1;
+        if (ib >= 0) return 1;
+        return a.grade.localeCompare(b.grade, 'id');
+      });
 
     // 10. Produk & Sumber Prospek (validasi terhadap daftar resmi Master_Data)
     const product = grouped(spkRows, typeOf, doStatus).sort((a, b) => b.spk - a.spk || b.do - a.do || a.label.localeCompare(b.label, 'id'));
@@ -963,21 +1096,72 @@
     totals.productivityPerDay = elapsedWorkDays ? doRows.length / elapsedWorkDays : null;
 
     const insights = [];
+    const recommendations = [];
+
     if (radar.readyToDo > 0) {
       insights.push(radar.readyToDo + ' SPK siap DO (Approve + Ready)');
+      recommendations.push({
+        priority: 'high',
+        title: 'Akselerasi ' + radar.readyToDo + ' unit siap DO',
+        detail: 'Transaksi sudah APPROVE dan unit READY STOCK — segera koordinasi jadwal BAST & pelunasan DP untuk langsung mendongkrak realisasi DO.',
+        actionLabel: 'Lihat ' + radar.readyToDo + ' SPK',
+        drillKey: 'ready_do'
+      });
+    }
+    if (radar.aged > 0) {
+      recommendations.push({
+        priority: 'high',
+        title: 'Tindak lanjuti ' + radar.aged + ' O/S aging > ' + radar.agingThreshold + ' hari',
+        detail: 'Risiko pembatalan meningkat pada SPK lama. Review kendala bersama SPV terkait.',
+        actionLabel: 'Periksa Aging',
+        drillKey: 'aged'
+      });
     }
     if (radar.uniquePriorityCount > 0) {
       insights.push(radar.uniquePriorityCount + ' transaksi unik perlu tindak lanjut');
     }
     if (totals.gapDo !== null && totals.gapDo > 0) {
       insights.push('Gap ' + totals.gapDo + ' DO menuju target');
-    } else if (totals.targetDoStatus === 'unset') {
+      if (radar.readyToDo >= totals.gapDo) {
+        recommendations.push({
+          priority: 'medium',
+          title: 'Gap ' + totals.gapDo + ' DO dapat ditutup dari pipeline Siap DO',
+          detail: 'Tersedia ' + radar.readyToDo + ' unit Approve + Ready yang cukup untuk menutup sisa gap target DO periode ini.',
+          actionLabel: 'Lihat Pipeline',
+          drillKey: 'ready_do'
+        });
+      }
+    } else if (totals.targetDoStatus === 'unset' && isSinglePeriod) {
       insights.push('Target DO periode ini belum ditetapkan');
+      recommendations.push({
+        priority: 'info',
+        title: 'Lengkapi Target Sales & Hari Kerja periode ini',
+        detail: 'Target bulanan belum tersedia di Log_Sales_Bulanan sehingga pencapaian dan gap DO belum dapat dihitung.',
+        actionLabel: 'Input Log Bulanan',
+        gotoView: 'logs'
+      });
     } else if (totals.targetDoStatus === 'partial') {
       insights.push('Target DO baru terisi sebagian (' + totals.targetDoConfigured + '/' + totals.targetSalesTotal + ' sales)');
     }
     if (pricing.mscp !== null && pricing.mscp < mscpTargetPct) {
       insights.push('MSCP ACC (' + pricing.mscp.toFixed(1) + '%) di bawah target ' + mscpTargetPct + '%');
+      recommendations.push({
+        priority: 'medium',
+        title: 'MSCP ACC ' + pricing.mscp.toFixed(1) + '% (butuh +' + pricing.neededAccDo + ' DO ACC)',
+        detail: 'Diperlukan minimal ' + pricing.neededAccDo + ' tambahan DO kredit melalui ACC untuk mencapai target ' + mscpTargetPct + '%.',
+        actionLabel: 'Analisis Leasing',
+        gotoView: 'leasing'
+      });
+    }
+    const zeroDo = people.filter(item => item.inMaster && item.do === 0);
+    if (zeroDo.length > 0 && activeSales.length > 0 && rows.length > 0) {
+      recommendations.push({
+        priority: 'medium',
+        title: zeroDo.length + ' dari ' + activeSales.length + ' sales aktif belum mencatatkan DO',
+        detail: 'Lakukan coaching terarah bersama SPV pada sales tanpa DO yang memiliki prospek/outstanding.',
+        actionLabel: 'Lihat Performa Sales',
+        gotoView: 'sales'
+      });
     }
     if (unverifiedSourceRows.length > 0) {
       insights.push(unverifiedSourceRows.length + ' SPK memiliki Sumber Prospek perlu verifikasi');
@@ -985,8 +1169,6 @@
     if (unverifiedYearRows.length > 0) {
       insights.push(unverifiedYearRows.length + ' SPK bertahun tidak terverifikasi dikecualikan');
     }
-
-    const zeroDo = people.filter(item => item.inMaster && item.do === 0);
 
     // 14. Ringkasan Market Polreg (anti double-counting: TOTAL_ALL dipisah dari baris rinci)
     const rawMarket = (extra.logs && Array.isArray(extra.logs.market)) ? extra.logs.market : [];
@@ -1022,8 +1204,11 @@
       totals,
       pricing,
       radar,
+      statusDistribution,
       people,
       teams,
+      areas,
+      grades,
       product,
       sources,
       zeroDo,
@@ -1031,6 +1216,7 @@
       cumulative,
       comparison,
       insights,
+      recommendations,
       marketSummary,
       periodSpec,
       logs: extra.logs || null,
