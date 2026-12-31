@@ -10,7 +10,7 @@
  */
 
 const ALLOWED_GET_ACTIONS = new Set(['loginNpk', 'getMaster', 'getSpk', 'getDashboard', 'getLogs', 'exportExcel']);
-const ALLOWED_POST_ACTIONS = new Set(['loginNpk', 'createSpk', 'updateSpk', 'saveMaster', 'saveLog', 'initNewPeriod']);
+const ALLOWED_POST_ACTIONS = new Set(['loginNpk', 'createSpk', 'updateSpk', 'saveMaster', 'saveTeamSales', 'saveLog', 'initNewPeriod']);
 const ALLOWED_BRANCHES = new Set(['D660', 'D664']);
 
 function resolveBranchConfig(rawBranch) {

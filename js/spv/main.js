@@ -281,12 +281,48 @@
     return 'DEMO-' + Date.now() + '-' + Math.random().toString(36).slice(2, 10);
   }
 
+  function getDemoSalesList() {
+    const key = storageKeyFor(STORAGE_KEYS.adminDemoMaster, state.branch);
+    try {
+      const raw = localStorage.getItem(key);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && Array.isArray(parsed.salesList)) return parsed.salesList;
+      }
+    } catch (_) {
+      // Abaikan
+    }
+    return getDemoBranchData(state.branch).sales.slice();
+  }
+
+  function saveDemoTeamSales(originalNama, payload) {
+    const list = getDemoSalesList();
+    const idx = originalNama ? list.findIndex(s => nameKey(s.nama) === nameKey(originalNama)) : -1;
+    if (idx >= 0) {
+      list[idx] = { ...list[idx], ...payload };
+    } else {
+      list.push({ ...payload, targetSpk: 0, targetDo: 0 });
+    }
+    const key = storageKeyFor(STORAGE_KEYS.adminDemoMaster, state.branch);
+    try {
+      const existing = JSON.parse(localStorage.getItem(key) || 'null') || { ok: true, master: getDefaultSpvMaster(state.branch) };
+      existing.salesList = list;
+      existing.master = { ...(existing.master || getDefaultSpvMaster(state.branch)), sales: list.map(s => s.nama) };
+      localStorage.setItem(key, JSON.stringify(existing));
+    } catch (_) {
+      // Abaikan
+    }
+    state.salesList = list;
+  }
+
   async function getMasterData() {
     if (DEMO_MODE) {
-      const demoData = getDemoBranchData(state.branch);
+      const demoSales = getDemoSalesList();
+      const demoMaster = getDefaultSpvMaster(state.branch);
+      demoMaster.sales = demoSales.map(s => s.nama);
       return {
-        master: getDefaultSpvMaster(state.branch),
-        salesList: demoData.sales.slice()
+        master: demoMaster,
+        salesList: demoSales
       };
     }
     const response = await gasRequest('getMaster', { branch: state.branch, timeoutMs: 25000 });
@@ -350,6 +386,14 @@
     toast,
     loadRows: () => loadRows(),
     loadMaster: () => loadMaster()
+  });
+
+  const teamUI = App.SpvTeam.create(state, {
+    isSpvRestricted,
+    optionsFor,
+    toast,
+    loadMaster: () => loadMaster(),
+    saveDemoTeamSales
   });
 
   function applyMaster(master, salesList) {
@@ -442,6 +486,7 @@
       }
 
       if (state.tab === 'progress') await loadRows();
+      teamUI.renderTeam();
     } catch (error) {
       state.masterReady = false;
       setConnection('error', 'Gagal memuat master.', error.message, true);
@@ -504,24 +549,31 @@
      ======================================================================== */
 
   function switchTab(tab, focusTab = false) {
-    if (!['input', 'progress'].includes(tab)) return;
+    const validTabs = ['input', 'progress', 'team'];
+    if (!validTabs.includes(tab)) return;
     state.tab = tab;
-    const input = tab === 'input';
-    $('tabInput').setAttribute('aria-selected', String(input));
-    $('tabProgress').setAttribute('aria-selected', String(!input));
-    $('tabInput').tabIndex = input ? 0 : -1;
-    $('tabProgress').tabIndex = input ? -1 : 0;
-    $('panelInput').hidden = !input;
-    $('panelProgress').hidden = input;
-    if (focusTab) $(input ? 'tabInput' : 'tabProgress').focus();
+    const map = {
+      input: { btn: 'tabInput', panel: 'panelInput' },
+      progress: { btn: 'tabProgress', panel: 'panelProgress' },
+      team: { btn: 'tabTeam', panel: 'panelTeam' }
+    };
+    validTabs.forEach(key => {
+      const active = key === tab;
+      $(map[key].btn).setAttribute('aria-selected', String(active));
+      $(map[key].btn).tabIndex = active ? 0 : -1;
+      $(map[key].panel).hidden = !active;
+    });
+    if (focusTab) $(map[tab].btn).focus();
 
-    if (!input) {
+    if (tab === 'progress') {
       if (state.masterReady) loadRows();
       else {
         state.rowsError = state.masterLoading ? '' : 'Data master belum siap. Muat ulang koneksi terlebih dahulu.';
         state.rowsLoading = state.masterLoading;
         progressUI.renderRows();
       }
+    } else if (tab === 'team') {
+      teamUI.renderTeam();
     }
   }
 
@@ -589,6 +641,7 @@
         payload.namaCustomer + ' · ' + payload.bulan + (DEMO_MODE ? ' · Data lokal' : '')
       );
       if (state.tab === 'progress') await loadRows();
+      teamUI.renderTeam();
     } catch (error) {
       toast('error', 'SPK gagal disimpan', error.message);
     } finally {
@@ -668,14 +721,24 @@
   function bindEvents() {
     $('tabInput').addEventListener('click', () => switchTab('input'));
     $('tabProgress').addEventListener('click', () => switchTab('progress'));
-    [$('tabInput'), $('tabProgress')].forEach(tab => {
+    $('tabTeam').addEventListener('click', () => switchTab('team'));
+    const tabOrder = ['input', 'progress', 'team'];
+    [$('tabInput'), $('tabProgress'), $('tabTeam')].forEach(tab => {
       tab.addEventListener('keydown', event => {
         if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
         event.preventDefault();
-        const next = event.key === 'Home' ? 'input' : event.key === 'End' ? 'progress' : state.tab === 'input' ? 'progress' : 'input';
+        const idx = tabOrder.indexOf(state.tab);
+        const next = event.key === 'Home'
+          ? 'input'
+          : event.key === 'End'
+            ? 'team'
+            : event.key === 'ArrowRight'
+              ? tabOrder[(idx + 1) % tabOrder.length]
+              : tabOrder[(idx - 1 + tabOrder.length) % tabOrder.length];
         switchTab(next, true);
       });
     });
+    teamUI.bindEvents();
 
     $('retryMaster').addEventListener('click', loadMaster);
     $('createForm').addEventListener('submit', handleCreate);

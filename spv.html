@@ -36,6 +36,7 @@
   <script defer src="js/shared/pwa.js"></script>
   <script defer src="js/spv/fields.js"></script>
   <script defer src="js/spv/progress-ui.js"></script>
+  <script defer src="js/spv/team-ui.js"></script>
   <script defer src="js/spv/main.js"></script>
 </head>
 <body class="font-sans antialiased tabular-nums">
@@ -61,6 +62,10 @@
           <button type="button" id="tabProgress" class="tab-button" role="tab" aria-selected="false" aria-controls="panelProgress" tabindex="-1">
             <i data-lucide="list-checks" aria-hidden="true"></i>
             <span>Update Progress</span>
+          </button>
+          <button type="button" id="tabTeam" class="tab-button" role="tab" aria-selected="false" aria-controls="panelTeam" tabindex="-1">
+            <i data-lucide="users" aria-hidden="true"></i>
+            <span>Tim Saya</span>
           </button>
         </nav>
         <div id="userChip" class="user-chip" hidden></div>
@@ -220,6 +225,58 @@
         </table>
       </div>
     </section>
+
+    <section id="panelTeam" role="tabpanel" aria-labelledby="tabTeam" hidden>
+      <div class="page-head">
+        <div>
+          <h2 class="page-title">Kelola Tim Sales</h2>
+          <p id="teamPanelDesc" class="page-description">Tambah anggota sales baru atau lengkapi data NPK, tanggal masuk, area, dan grade tim Anda.</p>
+        </div>
+        <button type="button" id="addTeamSalesBtn" class="btn btn-primary" disabled>
+          <i data-lucide="user-plus" aria-hidden="true"></i><span>Tambah Sales</span>
+        </button>
+      </div>
+
+      <div class="card filter-bar" aria-label="Filter data sales tim">
+        <div id="teamFilterSfWrap" class="field" hidden>
+          <label class="field-label" for="teamFilterSf">Team / SF</label>
+          <select class="field-control" id="teamFilterSf"></select>
+        </div>
+        <div class="field filter-search">
+          <label class="field-label" for="teamSearchInput">Cari Sales</label>
+          <div class="search-wrap">
+            <span class="search-icon"><i data-lucide="search" aria-hidden="true"></i></span>
+            <input id="teamSearchInput" type="search" class="field-control" placeholder="Nama sales, NPK, atau area">
+          </div>
+        </div>
+        <div class="filter-refresh">
+          <button type="button" id="refreshTeamBtn" class="btn btn-secondary">
+            <i data-lucide="refresh-cw" aria-hidden="true"></i><span>Muat ulang</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="table-meta">
+        <p id="teamResultCount" aria-live="polite">Memuat data tim…</p>
+        <p id="teamIncompleteNote" aria-live="polite"></p>
+      </div>
+
+      <div class="card table-wrap">
+        <table id="teamTable" aria-label="Daftar sales tim" role="table">
+          <thead role="rowgroup">
+            <tr role="row">
+              <th scope="col" role="columnheader">Nama Sales</th>
+              <th scope="col" role="columnheader">Team / SF</th>
+              <th scope="col" role="columnheader">Grade &amp; Area</th>
+              <th scope="col" role="columnheader">NPK</th>
+              <th scope="col" role="columnheader">Tgl Masuk</th>
+              <th scope="col" role="columnheader" class="th-right">Aksi</th>
+            </tr>
+          </thead>
+          <tbody id="teamTableBody" role="rowgroup"></tbody>
+        </table>
+      </div>
+    </section>
   </main>
 
   <dialog id="progressModal" class="modal" aria-labelledby="modalTitle" aria-describedby="modalCustomer modalContext">
@@ -249,6 +306,56 @@
       </div>
     </form>
     <div id="modalToastRegion" class="toast-region" aria-live="polite" aria-atomic="false"></div>
+  </dialog>
+
+  <dialog id="teamSalesModal" class="modal" aria-labelledby="teamModalTitle">
+    <div class="modal-head">
+      <div class="min-w-0">
+        <h2 id="teamModalTitle" class="modal-title">Edit Info Sales</h2>
+        <p id="teamModalContext" class="modal-context">Perubahan langsung tersimpan ke Master Data cabang.</p>
+      </div>
+      <button type="button" id="closeTeamModal" class="icon-button" aria-label="Tutup panel sales">
+        <i data-lucide="x" aria-hidden="true"></i>
+      </button>
+    </div>
+    <form id="teamSalesForm" class="modal-form" autocomplete="off">
+      <div class="modal-scroll">
+        <div id="teamModalError" class="modal-errors" role="alert" hidden></div>
+        <div class="field-grid">
+          <div class="field field-wide">
+            <label class="field-label" for="teamSales_nama">Nama Sales <span class="required">*</span></label>
+            <input id="teamSales_nama" name="nama" type="text" class="field-control" required placeholder="Nama lengkap sales">
+          </div>
+          <div class="field">
+            <label class="field-label" for="teamSales_team">Team / SF <span class="required">*</span></label>
+            <select id="teamSales_team" name="team" class="field-control" required></select>
+          </div>
+          <div class="field">
+            <label class="field-label" for="teamSales_grade">Grade <span class="required">*</span></label>
+            <select id="teamSales_grade" name="grade" class="field-control" required></select>
+          </div>
+          <div class="field">
+            <label class="field-label" for="teamSales_area">Area / SSP <span class="required">*</span></label>
+            <select id="teamSales_area" name="area" class="field-control" required></select>
+          </div>
+          <div class="field">
+            <label class="field-label" for="teamSales_npk">NPK</label>
+            <input id="teamSales_npk" name="npk" type="text" inputmode="numeric" class="field-control" placeholder="Nomor pokok karyawan">
+          </div>
+          <div class="field field-wide">
+            <label class="field-label" for="teamSales_tglMasuk">Tanggal Masuk</label>
+            <input id="teamSales_tglMasuk" name="tglMasuk" type="date" class="field-control">
+            <span class="field-help">Lengkapi tanggal mulai bergabung sales untuk kebutuhan OSR People.</span>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" id="cancelTeamModal" class="btn btn-secondary">Batal</button>
+        <button type="submit" id="submitTeamSales" class="btn btn-primary">
+          <i data-lucide="save" aria-hidden="true"></i><span>Simpan Data Sales</span>
+        </button>
+      </div>
+    </form>
   </dialog>
 
   <div id="toastRegion" class="toast-region" aria-live="polite" aria-atomic="false"></div>
