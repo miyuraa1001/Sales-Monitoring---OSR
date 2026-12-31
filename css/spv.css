@@ -102,7 +102,7 @@ tbody td { font-size: 13px; padding: 13px 14px; }
   .tab-button { padding-inline: 14px; font-size: 13px; min-height: 34px; }
   .brand-title { font-size: 17px; }
   .page-title { font-size: 28px; }
-  .filter-bar { grid-template-columns: minmax(150px, .75fr) minmax(150px, .75fr) minmax(220px, 1.5fr); align-items: end; }
+  .filter-bar { grid-template-columns: repeat(auto-fit, minmax(175px, 1fr)); align-items: end; }
   .filter-search { grid-column: auto; }
 }
 

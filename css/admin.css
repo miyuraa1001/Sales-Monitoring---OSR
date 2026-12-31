@@ -613,8 +613,27 @@ body.admin-body {
 }
 .radar-filter[aria-pressed="true"] { background: var(--navy); border-color: var(--navy); color: #FFFFFF; }
 
-.table-scroll { overflow-x: auto; max-width: 100%; }
-.table-scroll-sticky { overflow: auto; max-height: 540px; }
+.table-scroll {
+  overflow-x: auto;
+  max-width: 100%;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(148, 163, 184, .45) transparent;
+}
+.table-scroll::-webkit-scrollbar,
+.table-scroll-sticky::-webkit-scrollbar { height: 7px; width: 7px; }
+.table-scroll::-webkit-scrollbar-track,
+.table-scroll-sticky::-webkit-scrollbar-track { background: transparent; }
+.table-scroll::-webkit-scrollbar-thumb,
+.table-scroll-sticky::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, .45); border-radius: 99px; }
+
+.table-scroll-sticky {
+  overflow: auto;
+  max-height: 540px;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(148, 163, 184, .45) transparent;
+}
 .table-scroll-sticky thead th {
   position: sticky;
   top: 0;
@@ -623,19 +642,89 @@ body.admin-body {
   box-shadow: inset 0 -1px 0 var(--border-color);
 }
 
-table { width: 100%; border-collapse: collapse; }
+table { width: 100%; border-collapse: separate; border-spacing: 0; }
 thead th {
-  font-size: 12px; font-weight: 600; color: var(--text-secondary);
-  background: var(--table-head-bg); border-bottom: 1px solid var(--border-color);
-  padding: 12px 14px; text-align: left; white-space: nowrap;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: .04em;
+  color: var(--text-secondary);
+  background: var(--table-head-bg);
+  border-bottom: 1px solid var(--border-color);
+  padding: 11px 14px;
+  text-align: left;
+  white-space: nowrap;
 }
 tbody td, tfoot td {
-  padding: 12px 14px; font-size: 13px; border-bottom: 1px solid var(--border-color);
-  vertical-align: middle; min-height: 48px;
+  padding: 12px 14px;
+  font-size: 13px;
+  line-height: 1.4;
+  border-bottom: 1px solid var(--border-color);
+  vertical-align: middle;
+  color: var(--text-primary);
 }
-tfoot td { font-weight: 700; background: var(--table-head-bg); }
+tbody tr:last-child td { border-bottom: 0; }
+tbody tr { transition: background-color .12s ease; }
+tbody tr:hover td { background: var(--table-hover-bg); }
+tfoot td {
+  font-weight: 700;
+  background: var(--table-head-bg);
+  border-top: 1px solid var(--border-color);
+  border-bottom: 0;
+}
 .col-nowrap { white-space: nowrap; }
-.num { text-align: right; }
+.num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+
+/* Sticky First Column on Wide Tables (Sales Ranking, Master Sales, Monthly Logs) */
+.people-table th:first-child,
+.people-table td:first-child,
+.master-table th:first-child,
+.master-table td:first-child,
+.log-table th:first-child,
+.log-table td:first-child {
+  position: sticky;
+  left: 0;
+  z-index: 3;
+  background: var(--bg-surface);
+  box-shadow: 2px 0 6px rgba(15, 23, 42, .04);
+}
+.people-table thead th:first-child,
+.master-table thead th:first-child,
+.log-table thead th:first-child,
+.people-table tfoot td:first-child {
+  z-index: 6;
+  background: var(--table-head-bg);
+}
+.people-table tbody tr:hover td:first-child,
+.master-table tbody tr:hover td:first-child,
+.log-table tbody tr:hover td:first-child {
+  background: var(--table-hover-bg);
+}
+
+/* Editable Grid Controls (Master Sales & Input Log Bulanan) */
+.master-table .field-control,
+.log-table .field-control {
+  height: 36px;
+  min-height: 36px;
+  padding: 6px 9px;
+  font-size: 12.5px;
+  border-radius: 7px;
+}
+.name-edit { min-width: 165px; }
+.team-edit { min-width: 145px; }
+.area-edit { min-width: 140px; }
+.grade-edit { min-width: 82px; }
+.target-edit,
+.log-num-input { width: 82px; min-width: 74px; text-align: right; }
+
+/* Minimum readable widths so columns never squish on smaller screens */
+.radar-table { min-width: 540px; }
+.compact-table { min-width: 440px; }
+.data-table { min-width: 680px; }
+.people-table { min-width: 980px; }
+.master-table { min-width: 820px; }
+.log-table { min-width: 760px; }
+.log-table-wide { min-width: 1120px; }
 
 .aging-pill {
   display: inline-flex; align-items: center; padding: 3px 8px; border-radius: 999px;
@@ -847,6 +936,12 @@ body.dark-mode .activity-track > span { background: #60A5FA; }
   .topbar-export span { display: none; }
   .workspace-main { padding: 16px 14px 40px; }
   .card-head, .card-body { padding: 16px; }
+  thead th { padding: 10px 10px; font-size: 10.5px; }
+  tbody td, tfoot td { padding: 10px 10px; font-size: 12px; }
+  .table-filter-bar { padding: 12px 14px; }
+  .table-filter-bar .field-control,
+  .table-filter-bar .search-wrap { flex: 1 1 100%; max-width: 100%; width: 100%; }
+  .radar-foot, .pagination-bar { padding: 10px 14px; }
   .kpi-grid,
   .kpi-grid-6,
   .secondary-kpi-strip,
