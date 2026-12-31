@@ -222,6 +222,95 @@ body.is-embedded .main {
   padding-block: 16px 28px;
 }
 
+/* Dashboard Tim SPV, Header Anti-Wrap & Dynamic Payment States */
+.header-controls {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: nowrap;
+  min-width: 0;
+}
+.tab-list {
+  display: flex;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.tab-list::-webkit-scrollbar { display: none; }
+.tab-button { white-space: nowrap; flex: 0 0 auto; }
+
+.spv-dash-period {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.spv-dash-period .field-control {
+  width: auto;
+  min-width: 120px;
+  min-height: 38px;
+}
+.spv-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 16px;
+}
+.spv-kpi-card {
+  padding: 16px 18px;
+  display: grid;
+  gap: 5px;
+}
+.spv-kpi-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.spv-kpi-val {
+  font-size: 28px;
+  font-weight: 700;
+  letter-spacing: -.03em;
+  line-height: 1.1;
+  color: var(--text);
+}
+.spv-kpi-sub {
+  font-size: 11.5px;
+  color: var(--muted);
+  line-height: 1.4;
+}
+.spv-dash-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  align-items: start;
+}
+.hist-team-pill {
+  display: inline-flex;
+  align-items: center;
+  margin-top: 4px;
+  padding: 2px 6px;
+  border-radius: 4px;
+  font-size: 10.5px;
+  font-weight: 600;
+  background: #F1F5F9;
+  color: #475569;
+  border: 1px solid #E2E8F0;
+}
+.field-control.is-cash-na {
+  background: #F8FAFC;
+  color: #94A3B8;
+  border-style: dashed;
+  cursor: not-allowed;
+}
+@media (max-width: 1024px) {
+  .spv-kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .spv-dash-grid { grid-template-columns: 1fr; }
+  .header-controls { flex-wrap: wrap; }
+}
+@media (max-width: 520px) {
+  .spv-kpi-grid { grid-template-columns: 1fr; }
+}
+
 .modal { position: fixed; inset: 0 0 0 auto; width: min(100%, 610px); max-height: 100dvh; height: 100dvh; margin: 0; border: 0; border-left: 1px solid var(--border); border-radius: 0; box-shadow: -8px 0 28px rgba(15, 23, 42, .065); }
 .modal[open] { animation: spv-drawer-in .2s cubic-bezier(.2, .8, .2, 1) both; }
 .modal::backdrop { background: rgba(15, 23, 42, .28); backdrop-filter: blur(2px); animation: spv-backdrop-in .2s ease both; }
