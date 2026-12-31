@@ -926,11 +926,11 @@
       const kompStatus = !komp.length ? 'empty' : (kompWithDo > 0 ? 'complete' : 'partial');
 
       return [
-        { key: 'sales', label: 'Target & Komitmen Sales', status: salesStatus, detail: sales.length ? salesWithTarget + '/' + sales.length + ' sales bertarget' : 'Belum diinput' },
-        { key: 'unit', label: 'Stok & Aktivitas Unit', status: unitStatus, detail: unit.length ? unitWithValues + '/' + unit.length + ' tipe terisi' : 'Belum diinput' },
-        { key: 'periode', label: 'Hari Kerja & Catatan OSR', status: perStatus, detail: perHasHk ? per.HARI_KERJA + ' hari kerja' : 'Belum diinput' },
-        { key: 'market', label: 'Market Polreg', status: mktStatus, detail: mkt.length ? mkt.length + ' baris market' : 'Belum diinput' },
-        { key: 'kompetitor', label: 'DO Kompetitor', status: kompStatus, detail: komp.length ? kompWithDo + ' dealer terisi' : 'Belum diinput' }
+        { key: 'sales', label: 'Target & Komitmen Sales', status: salesStatus, detail: sales.length ? salesWithTarget + '/' + sales.length + ' sales bertarget' : 'Klik untuk isi target sales' },
+        { key: 'unit', label: 'Stok & Aktivitas Unit', status: unitStatus, detail: unit.length ? unitWithValues + '/' + unit.length + ' tipe terisi' : 'Klik untuk isi stok unit' },
+        { key: 'periode', label: 'Hari Kerja & Catatan OSR', status: perStatus, detail: perHasHk ? per.HARI_KERJA + ' hari kerja' : 'Klik untuk isi hari kerja' },
+        { key: 'market', label: 'Market Polreg', status: mktStatus, detail: mkt.length ? mkt.length + ' baris market' : 'Klik untuk isi data Polreg' },
+        { key: 'kompetitor', label: 'DO Kompetitor', status: kompStatus, detail: komp.length ? kompWithDo + ' dealer terisi' : 'Klik untuk isi DO kompetitor' }
       ];
     }
 

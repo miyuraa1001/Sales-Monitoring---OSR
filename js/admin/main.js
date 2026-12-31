@@ -426,7 +426,8 @@
         frame.src = 'spv.html?embed=1';
         frame.dataset.loaded = '1';
       } else if (frame && frame.contentWindow) {
-        try { frame.contentWindow.postMessage({ type: 'SPV_PING_HEIGHT' }, '*'); } catch (_) {}
+        const targetOrigin = (global.location && global.location.origin && global.location.origin !== 'null') ? global.location.origin : '*';
+        try { frame.contentWindow.postMessage({ type: 'SPV_PING_HEIGHT' }, targetOrigin); } catch (_) {}
       }
     } else if (viewKey === 'logs') {
       if (subTab && typeof logsUI.setSubTab === 'function') logsUI.setSubTab(subTab);
@@ -740,13 +741,21 @@
     }
 
     global.addEventListener('message', event => {
-      if (!event || !event.data) return;
-      if (event.data.type === 'SPK_MUTATED') {
+      if (!event || !event.data || typeof event.data !== 'object') return;
+      const frame = $('spvFormFrame');
+      if (!frame || !frame.contentWindow || event.source !== frame.contentWindow) return;
+      const expectedOrigin = global.location ? global.location.origin : '';
+      const originValid = expectedOrigin === 'null'
+        ? (event.origin === 'null' || event.origin === '')
+        : event.origin === expectedOrigin;
+      if (!originValid) return;
+
+      const msgType = String(event.data.type || '');
+      if (msgType === 'SPK_MUTATED') {
         state.spvMutated = true;
-      } else if (event.data.type === 'SPV_HEIGHT') {
-        const frame = $('spvFormFrame');
+      } else if (msgType === 'SPV_HEIGHT') {
         const h = Number(event.data.height);
-        if (frame && Number.isFinite(h) && h > 300) {
+        if (Number.isFinite(h) && h >= 420 && h <= 4200) {
           frame.style.height = Math.ceil(h + 24) + 'px';
         }
       }

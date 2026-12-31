@@ -655,7 +655,8 @@
       await createSpk(payload);
       createOk = true;
       if (global.parent && global.parent !== global) {
-        try { global.parent.postMessage({ type: 'SPK_MUTATED' }, '*'); } catch (_) {}
+        const targetOrigin = (global.location && global.location.origin && global.location.origin !== 'null') ? global.location.origin : '*';
+        try { global.parent.postMessage({ type: 'SPK_MUTATED' }, targetOrigin); } catch (_) {}
       }
       resetCreateForm();
       $('filterMonth').value = payload.bulan;
@@ -730,7 +731,8 @@
       state.rows = state.rows.map(row => (rowId(row) === idSpk ? { ...row, ...payload } : row));
       success = true;
       if (global.parent && global.parent !== global) {
-        try { global.parent.postMessage({ type: 'SPK_MUTATED' }, '*'); } catch (_) {}
+        const targetOrigin = (global.location && global.location.origin && global.location.origin !== 'null') ? global.location.origin : '*';
+        try { global.parent.postMessage({ type: 'SPK_MUTATED' }, targetOrigin); } catch (_) {}
       }
     } catch (error) {
       $('updateError').textContent = error.message;
@@ -857,20 +859,39 @@
   function init() {
     if (new URLSearchParams(global.location.search).get('embed') === '1') {
       document.body.classList.add('is-embedded');
+      const targetOrigin = (global.location && global.location.origin && global.location.origin !== 'null') ? global.location.origin : '*';
+      let lastReportedHeight = 0;
       const reportHeight = () => {
         if (global.parent && global.parent !== global) {
-          const h = Math.max(document.documentElement.scrollHeight, document.body.scrollHeight);
-          try { global.parent.postMessage({ type: 'SPV_HEIGHT', height: h }, '*'); } catch (_) {}
+          const headerEl = document.querySelector('.app-header');
+          const mainEl = $('appMain');
+          const contentH = (headerEl ? headerEl.offsetHeight : 0) + (mainEl && !mainEl.hidden ? mainEl.offsetHeight : 0);
+          const rawH = contentH > 200 ? contentH + 16 : document.body.scrollHeight;
+          const clamped = Math.min(4200, Math.max(420, Math.ceil(rawH)));
+          if (Math.abs(clamped - lastReportedHeight) < 4) return;
+          lastReportedHeight = clamped;
+          try { global.parent.postMessage({ type: 'SPV_HEIGHT', height: clamped }, targetOrigin); } catch (_) {}
         }
       };
+      let ro = null;
       if (typeof global.ResizeObserver === 'function') {
-        const ro = new global.ResizeObserver(() => reportHeight());
+        ro = new global.ResizeObserver(() => reportHeight());
         ro.observe(document.body);
       }
       global.addEventListener('message', ev => {
-        if (ev && ev.data && ev.data.type === 'SPV_PING_HEIGHT') reportHeight();
+        if (!ev || !ev.data || ev.source !== global.parent) return;
+        const expectedOrigin = global.location ? global.location.origin : '';
+        const originValid = expectedOrigin === 'null'
+          ? (ev.origin === 'null' || ev.origin === '')
+          : ev.origin === expectedOrigin;
+        if (!originValid) return;
+        if (ev.data.type === 'SPV_PING_HEIGHT') {
+          lastReportedHeight = 0;
+          reportHeight();
+        }
       });
-      global.addEventListener('load', reportHeight);
+      global.addEventListener('load', reportHeight, { once: true });
+      global.addEventListener('pagehide', () => { if (ro) ro.disconnect(); }, { once: true });
     }
     renderFields();
     bindEvents();

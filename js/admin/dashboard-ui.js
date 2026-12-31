@@ -62,6 +62,18 @@
       }
     }
 
+    let resizeTimer = null;
+    global.addEventListener('resize', () => {
+      if (resizeTimer) global.clearTimeout(resizeTimer);
+      resizeTimer = global.setTimeout(() => {
+        Object.values(charts).forEach(ch => {
+          if (ch && typeof ch.resize === 'function') {
+            try { ch.resize(); } catch (_) {}
+          }
+        });
+      }, 140);
+    });
+
     function chartTheme() {
       const dark = document.body.classList.contains('dark-mode');
       return {
@@ -998,7 +1010,7 @@
     }
 
     function renderProduct(data) {
-      renderBarList($('miniProductBars'), data.product.slice(0, 6));
+      renderBarList($('miniProductBars'), data.product.slice(0, 4));
 
       // Gabungkan seluruh tipe standar agar tipe tanpa transaksi juga terlihat
       const allTypes = (state.dropdowns && state.dropdowns.tipe && state.dropdowns.tipe.length)
