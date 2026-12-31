@@ -5,7 +5,8 @@
   'use strict';
 
   const App = (global.App = global.App || {});
-  const { $, node, icon, refreshIcons, textValue, copyWithTick } = App.Utils;
+  const { $, node, icon, refreshIcons, textValue, nameKey, copyWithTick } = App.Utils;
+  const { teamMatches } = App.Auth || {};
   const {
     EDIT_FIELDS,
     statusValue,
@@ -149,14 +150,31 @@
       }
 
       const filter = $('filterStatus').value;
+      const teamFilter = ($('filterTeamWrap') && !$('filterTeamWrap').hidden && $('filterTeam')) ? $('filterTeam').value : '';
       const query = $('searchInput').value.trim().toLocaleLowerCase('id-ID');
+      let allowedTeamSales = null;
+      if (teamFilter && Array.isArray(state.salesList) && state.salesList.length) {
+        allowedTeamSales = new Set(
+          state.salesList
+            .filter(s => typeof teamMatches === 'function' ? teamMatches(s.team, teamFilter) : textValue(s.team).toUpperCase() === teamFilter.toUpperCase())
+            .map(s => nameKey(s.nama))
+        );
+      }
+
       const filtered = state.rows.filter(row => {
         const matchesStatus = !filter || statusValue(fieldValue(row, 'status')) === filter;
+        if (!matchesStatus) return false;
+        if (teamFilter) {
+          const rowSf = textValue(fieldValue(row, 'sf'));
+          const sfOk = typeof teamMatches === 'function' ? teamMatches(rowSf, teamFilter) : rowSf.toUpperCase() === teamFilter.toUpperCase();
+          const salesOk = allowedTeamSales ? allowedTeamSales.has(nameKey(fieldValue(row, 'sales'))) : false;
+          if (!sfOk && !salesOk) return false;
+        }
         const searchable = [fieldValue(row, 'namaCustomer'), fieldValue(row, 'sales')]
           .map(textValue)
           .join(' ')
           .toLocaleLowerCase('id-ID');
-        return matchesStatus && (!query || searchable.includes(query));
+        return !query || searchable.includes(query);
       });
 
       $('resultCount').replaceChildren(

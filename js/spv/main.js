@@ -124,11 +124,18 @@
     if (name === 'status') {
       return STATUSES.map(value => ({ value, label: value }));
     }
-    if (name === 'sales' && isSpvRestricted() && state.salesList.length) {
-      const teamSales = state.salesList
-        .filter(s => teamMatches(s.team, state.spvTeam) && s.nama)
-        .map(s => s.nama);
-      return masterOptions(teamSales);
+    if (name === 'sales' && state.salesList.length) {
+      const selectedTeam = isSpvRestricted()
+        ? state.spvTeam
+        : ($('create_sf') ? textValue($('create_sf').value) : '');
+      if (selectedTeam) {
+        const teamSales = state.salesList
+          .filter(s => teamMatches(s.team, selectedTeam) && s.nama)
+          .map(s => s.nama);
+        if (teamSales.length || isSpvRestricted()) {
+          return masterOptions(teamSales);
+        }
+      }
     }
     return masterOptions(state.master[name]);
   }
@@ -385,6 +392,21 @@
       noBlank: true,
       selected: firstLoad ? preferredProgressMonth() : ($('filterMonth').value || preferredMonth())
     });
+    const teamWrap = $('filterTeamWrap');
+    const teamSel = $('filterTeam');
+    if (teamWrap && teamSel) {
+      const isAdmin = Boolean(state.user && state.user.role === 'ADMIN');
+      teamWrap.hidden = !isAdmin;
+      if (isAdmin) {
+        fillSelect(teamSel, optionsFor('sf'), {
+          placeholder: 'Semua Tim',
+          noBlank: false,
+          selected: teamSel.value || ''
+        });
+      } else {
+        teamSel.value = '';
+      }
+    }
     if (firstLoad) {
       setField('create', 'bulan', preferredMonth());
       setField('create', 'status', 'PENDING');
@@ -664,6 +686,9 @@
     $('create_namaCustomer').addEventListener('input', event => event.target.setCustomValidity(''));
     $('create_tgl').addEventListener('input', event => event.target.setCustomValidity(''));
     $('create_status').addEventListener('change', () => syncTglDoField('create'));
+    $('create_sf').addEventListener('change', () => {
+      if (!isSpvRestricted()) setField('create', 'sales', '');
+    });
     $('update_status').addEventListener('change', () => syncTglDoField('update'));
     const progressModal = $('progressModal');
     if (progressModal) {
@@ -674,6 +699,7 @@
     }
 
     $('filterMonth').addEventListener('change', loadRows);
+    if ($('filterTeam')) $('filterTeam').addEventListener('change', progressUI.renderRows);
     document.querySelectorAll('[data-status-filter]').forEach(button => {
       button.addEventListener('click', () => {
         $('filterStatus').value = button.dataset.statusFilter;
