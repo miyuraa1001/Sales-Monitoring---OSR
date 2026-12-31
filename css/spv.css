@@ -205,6 +205,19 @@ tbody td { padding-block: 15px; }
 tbody tr.is-selected { background: #FEF2F2; }
 tbody tr.is-selected td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
 tbody tr.is-selected .action-cell .btn { background: var(--accent); border-color: var(--accent); color: white; }
+/* Embedded Mode inside Admin Sidebar (spv.html?embed=1) */
+body.is-embedded .brand-lockup,
+body.is-embedded #userChip {
+  display: none !important;
+}
+body.is-embedded .header-inner {
+  justify-content: flex-start;
+  padding-block: 10px;
+}
+body.is-embedded .main {
+  padding-block: 16px 28px;
+}
+
 .modal { position: fixed; inset: 0 0 0 auto; width: min(100%, 610px); max-height: 100dvh; height: 100dvh; margin: 0; border: 0; border-left: 1px solid var(--border); border-radius: 0; box-shadow: -8px 0 28px rgba(15, 23, 42, .065); }
 .modal[open] { animation: spv-drawer-in .2s cubic-bezier(.2, .8, .2, 1) both; }
 .modal::backdrop { background: rgba(15, 23, 42, .28); backdrop-filter: blur(2px); animation: spv-backdrop-in .2s ease both; }

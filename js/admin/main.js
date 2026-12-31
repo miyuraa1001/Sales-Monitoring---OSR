@@ -58,6 +58,7 @@
     product: { panel: 'panelProduct', title: 'Analisis Produk & Stok', showFilters: true, showAreaAndAdv: false },
     leasing: { panel: 'panelLeasing', title: 'Leasing & MSCP ACC', showFilters: true, showAreaAndAdv: true },
     market: { panel: 'panelMarket', title: 'Analisis Pasar & Kompetitor', showFilters: true, showAreaAndAdv: false },
+    spvform: { panel: 'panelSpvForm', title: 'Form SPV — Input & Progress SPK', showFilters: false, showAreaAndAdv: false },
     logs: { panel: 'panelLogs', title: 'Input Log Bulanan', showFilters: false, showAreaAndAdv: false },
     master: { panel: 'panelMaster', title: 'Kelola Master Data', showFilters: false, showAreaAndAdv: false },
     export: { panel: 'panelExport', title: 'Export Laporan', showFilters: true, showAreaAndAdv: false }
@@ -408,9 +409,24 @@
     }
     closeMobileSidebar();
 
-    if (viewKey === 'logs') logsUI.ensureLoaded();
-    else if (viewKey === 'master') masterUI.renderMaster();
-    else dashboardUI.renderDashboard();
+    if (viewKey === 'spvform') {
+      const frame = $('spvFormFrame');
+      if (frame && !frame.dataset.loaded) {
+        frame.src = 'spv.html?embed=1';
+        frame.dataset.loaded = '1';
+      }
+    } else if (viewKey === 'logs') {
+      logsUI.ensureLoaded();
+    } else if (viewKey === 'master') {
+      masterUI.renderMaster();
+    } else {
+      if (state.spvMutated) {
+        state.spvMutated = false;
+        loadRows();
+      } else {
+        dashboardUI.renderDashboard();
+      }
+    }
   }
 
   /* ========================================================================
@@ -708,6 +724,12 @@
     if ($('masterStickySaveBtn')) {
       $('masterStickySaveBtn').addEventListener('click', masterUI.handleSaveMaster);
     }
+
+    global.addEventListener('message', event => {
+      if (event && event.data && event.data.type === 'SPK_MUTATED') {
+        state.spvMutated = true;
+      }
+    });
 
     global.addEventListener('beforeunload', e => {
       const logDirty = logsUI && typeof logsUI.isDirty === 'function' && logsUI.isDirty();

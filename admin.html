@@ -113,6 +113,9 @@
 
         <div class="nav-divider" aria-hidden="true"></div>
 
+        <button id="navSpvForm" class="nav-item" type="button" role="tab" data-view="spvform" aria-selected="false" title="Form SPV (Input &amp; Progress SPK)">
+          <i data-lucide="file-plus-2" aria-hidden="true"></i><span class="nav-label">Form SPV</span>
+        </button>
         <button id="navLogs" class="nav-item" type="button" role="tab" data-view="logs" aria-selected="false" title="Input Log Bulanan">
           <i data-lucide="calendar-range" aria-hidden="true"></i><span class="nav-label">Input Log Bulanan</span>
         </button>
@@ -837,7 +840,14 @@
         </section>
 
         <!-- ================================================================
-             VIEW 7: INPUT LOG BULANAN (EXISTING FUNCTIONALITY PRESERVED)
+             VIEW 7: FORM SPV (INPUT & PROGRESS SPK TERINTEGRASI UNTUK ADMIN)
+             ================================================================ -->
+        <section id="panelSpvForm" class="view-panel" role="tabpanel" aria-labelledby="navSpvForm" hidden>
+          <iframe id="spvFormFrame" class="spv-embed-frame" title="Form SPV — Input &amp; Progress SPK"></iframe>
+        </section>
+
+        <!-- ================================================================
+             VIEW 8: INPUT LOG BULANAN (EXISTING FUNCTIONALITY PRESERVED)
              ================================================================ -->
         <section id="panelLogs" class="view-panel" role="tabpanel" aria-labelledby="navLogs" hidden>
           <div class="page-head">

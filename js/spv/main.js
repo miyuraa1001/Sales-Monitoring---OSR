@@ -553,6 +553,9 @@
     try {
       await createSpk(payload);
       createOk = true;
+      if (global.parent && global.parent !== global) {
+        try { global.parent.postMessage({ type: 'SPK_MUTATED' }, '*'); } catch (_) {}
+      }
       resetCreateForm();
       $('filterMonth').value = payload.bulan;
       $('filterStatus').value = '';
@@ -617,6 +620,9 @@
       await updateSpk(idSpk, payload);
       state.rows = state.rows.map(row => (rowId(row) === idSpk ? { ...row, ...payload } : row));
       success = true;
+      if (global.parent && global.parent !== global) {
+        try { global.parent.postMessage({ type: 'SPK_MUTATED' }, '*'); } catch (_) {}
+      }
     } catch (error) {
       $('updateError').textContent = error.message;
       $('updateError').hidden = false;
@@ -725,6 +731,9 @@
   }
 
   function init() {
+    if (new URLSearchParams(global.location.search).get('embed') === '1') {
+      document.body.classList.add('is-embedded');
+    }
     renderFields();
     bindEvents();
     refreshIcons();

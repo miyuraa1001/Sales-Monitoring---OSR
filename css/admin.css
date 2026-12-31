@@ -724,6 +724,15 @@ body.dark-mode .activity-track > span { background: #60A5FA; }
 .badge-slate { background: var(--bg-subtle); color: var(--text-secondary); }
 
 /* Sub-views, Logs, Master & Export */
+.spv-embed-frame {
+  width: 100%;
+  height: calc(100vh - 116px);
+  min-height: 640px;
+  border: 1px solid var(--border-color);
+  border-radius: var(--card-radius);
+  background: var(--bg-page);
+  display: block;
+}
 .view-stack, .master-stack, .logs-content { display: grid; gap: 18px; }
 .export-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
 .export-card-body { display: grid; gap: 14px; justify-items: start; }
