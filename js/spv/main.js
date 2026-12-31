@@ -8,6 +8,7 @@
   const App = (global.App = global.App || {});
   const {
     STATUSES,
+    YEARS,
     DEMO_MODE,
     STORAGE_KEYS,
     DEFAULT_SPV_MASTER,
@@ -179,15 +180,32 @@
     return (choices.find(item => pattern.test(item.value + ' ' + item.label)) || choices[0] || {}).value || '';
   }
 
-  function syncTglDoField(prefix) {
+  function syncTglDoField(prefix, isUserStatusChange = false) {
     const statusEl = $(prefix + '_status');
     const tglDoEl = $(prefix + '_tglDo');
     if (!statusEl || !tglDoEl) return;
     const isDo = statusValue(statusEl.value) === 'DO';
     const wrap = tglDoEl.closest('.field');
     if (wrap) wrap.hidden = !isDo;
-    if (isDo && !textValue(tglDoEl.value)) {
-      tglDoEl.value = todayDDMMYYYY();
+    const helpEl = $(prefix + '_tglDo_help');
+    if (prefix === 'create') {
+      if (isDo && !textValue(tglDoEl.value)) {
+        tglDoEl.value = todayDDMMYYYY();
+      }
+      return;
+    }
+    // Pada modal Update Progress: JANGAN auto-isi tanggal hari ini untuk transaksi DO historis yang tglDo-nya kosong!
+    if (isDo) {
+      const wasAlreadyDo = state.selectedOriginalStatus === 'DO';
+      if (isUserStatusChange && !wasAlreadyDo && !textValue(tglDoEl.value)) {
+        tglDoEl.value = todayDDMMYYYY();
+      }
+      if (wasAlreadyDo && !textValue(tglDoEl.value)) {
+        tglDoEl.placeholder = 'Kosong (isi jika terverifikasi)';
+        if (helpEl) helpEl.textContent = 'Transaksi DO historis: tanggal DO tidak diisi otomatis agar tidak menimpa data lama.';
+      } else if (helpEl) {
+        helpEl.textContent = 'Format dd/mm/yyyy. Pastikan sesuai tanggal realisasi DO sebenarnya.';
+      }
     }
   }
 
@@ -436,6 +454,14 @@
       noBlank: true,
       selected: firstLoad ? preferredProgressMonth() : ($('filterMonth').value || preferredMonth())
     });
+    if ($('filterYearSpv')) {
+      const yearChoices = (YEARS || ['2025', '2026', '2027']).map(y => ({ value: y, label: y }));
+      fillSelect($('filterYearSpv'), yearChoices, {
+        placeholder: 'Semua Tahun',
+        noBlank: false,
+        selected: firstLoad ? '' : ($('filterYearSpv').value || '')
+      });
+    }
     const teamWrap = $('filterTeamWrap');
     const teamSel = $('filterTeam');
     if (teamWrap && teamSel) {
@@ -564,6 +590,7 @@
       $(map[key].panel).hidden = !active;
     });
     if (focusTab) $(map[tab].btn).focus();
+    try { global.scrollTo({ top: 0, behavior: 'instant' }); } catch (_) { global.scrollTo(0, 0); }
 
     if (tab === 'progress') {
       if (state.masterReady) loadRows();
@@ -628,7 +655,8 @@
       await createSpk(payload);
       createOk = true;
       if (global.parent && global.parent !== global) {
-        try { global.parent.postMessage({ type: 'SPK_MUTATED' }, '*'); } catch (_) {}
+        const targetOrigin = (global.location && global.location.origin && global.location.origin !== 'null') ? global.location.origin : '*';
+        try { global.parent.postMessage({ type: 'SPK_MUTATED' }, targetOrigin); } catch (_) {}
       }
       resetCreateForm();
       $('filterMonth').value = payload.bulan;
@@ -677,7 +705,14 @@
         $('updateError').hidden = false;
         return;
       }
-      payload.tglDo = payload.tglDo ? normalizeDateSPK(payload.tglDo) : todayDDMMYYYY();
+      // Hanya default tanggal hari ini jika status BARU berubah menjadi DO (bukan DO historis yang tglDo-nya kosong)
+      if (payload.tglDo) {
+        payload.tglDo = normalizeDateSPK(payload.tglDo);
+      } else if (state.selectedOriginalStatus !== 'DO') {
+        payload.tglDo = todayDDMMYYYY();
+      } else {
+        payload.tglDo = '';
+      }
     } else {
       payload.tglDo = '';
     }
@@ -696,7 +731,8 @@
       state.rows = state.rows.map(row => (rowId(row) === idSpk ? { ...row, ...payload } : row));
       success = true;
       if (global.parent && global.parent !== global) {
-        try { global.parent.postMessage({ type: 'SPK_MUTATED' }, '*'); } catch (_) {}
+        const targetOrigin = (global.location && global.location.origin && global.location.origin !== 'null') ? global.location.origin : '*';
+        try { global.parent.postMessage({ type: 'SPK_MUTATED' }, targetOrigin); } catch (_) {}
       }
     } catch (error) {
       $('updateError').textContent = error.message;
@@ -752,16 +788,17 @@
     $('create_sf').addEventListener('change', () => {
       if (!isSpvRestricted()) setField('create', 'sales', '');
     });
-    $('update_status').addEventListener('change', () => syncTglDoField('update'));
+    $('update_status').addEventListener('change', () => syncTglDoField('update', true));
     const progressModal = $('progressModal');
     if (progressModal) {
       const obs = new MutationObserver(() => {
-        if (progressModal.open) syncTglDoField('update');
+        if (progressModal.open) syncTglDoField('update', false);
       });
       obs.observe(progressModal, { attributes: true, attributeFilter: ['open'] });
     }
 
     $('filterMonth').addEventListener('change', loadRows);
+    if ($('filterYearSpv')) $('filterYearSpv').addEventListener('change', progressUI.renderRows);
     if ($('filterTeam')) $('filterTeam').addEventListener('change', progressUI.renderRows);
     document.querySelectorAll('[data-status-filter]').forEach(button => {
       button.addEventListener('click', () => {
@@ -822,6 +859,39 @@
   function init() {
     if (new URLSearchParams(global.location.search).get('embed') === '1') {
       document.body.classList.add('is-embedded');
+      const targetOrigin = (global.location && global.location.origin && global.location.origin !== 'null') ? global.location.origin : '*';
+      let lastReportedHeight = 0;
+      const reportHeight = () => {
+        if (global.parent && global.parent !== global) {
+          const headerEl = document.querySelector('.app-header');
+          const mainEl = $('appMain');
+          const contentH = (headerEl ? headerEl.offsetHeight : 0) + (mainEl && !mainEl.hidden ? mainEl.offsetHeight : 0);
+          const rawH = contentH > 200 ? contentH + 16 : document.body.scrollHeight;
+          const clamped = Math.min(4200, Math.max(420, Math.ceil(rawH)));
+          if (Math.abs(clamped - lastReportedHeight) < 4) return;
+          lastReportedHeight = clamped;
+          try { global.parent.postMessage({ type: 'SPV_HEIGHT', height: clamped }, targetOrigin); } catch (_) {}
+        }
+      };
+      let ro = null;
+      if (typeof global.ResizeObserver === 'function') {
+        ro = new global.ResizeObserver(() => reportHeight());
+        ro.observe(document.body);
+      }
+      global.addEventListener('message', ev => {
+        if (!ev || !ev.data || ev.source !== global.parent) return;
+        const expectedOrigin = global.location ? global.location.origin : '';
+        const originValid = expectedOrigin === 'null'
+          ? (ev.origin === 'null' || ev.origin === '')
+          : ev.origin === expectedOrigin;
+        if (!originValid) return;
+        if (ev.data.type === 'SPV_PING_HEIGHT') {
+          lastReportedHeight = 0;
+          reportHeight();
+        }
+      });
+      global.addEventListener('load', reportHeight, { once: true });
+      global.addEventListener('pagehide', () => { if (ro) ro.disconnect(); }, { once: true });
     }
     renderFields();
     bindEvents();

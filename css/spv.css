@@ -186,6 +186,10 @@ textarea.field-control { min-height: 82px; }
 .filter-bar { align-items: end; gap: 12px; padding: 15px; }
 .status-filter { min-width: 0; }
 .status-options { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); align-items: center; padding: 3px; border: 1px solid var(--border); background: var(--background); gap: 3px; border-radius: 6px; min-height: 44px; }
+.status-options-6 { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+@media (max-width: 480px) {
+  .status-options-6 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
 .status-option { display: inline-flex; align-items: center; justify-content: center; min-width: 0; border: 1px solid transparent; background: transparent; color: #475569; min-height: 34px; border-radius: 4px; padding: 6px 5px; font-size: 11px; font-weight: 600; white-space: nowrap; }
 .status-option[aria-pressed="true"] { color: var(--accent); background: #FFF; border-color: #FECACA; }
 .status-option[aria-pressed="false"]:hover { background: #E2E8F0; }

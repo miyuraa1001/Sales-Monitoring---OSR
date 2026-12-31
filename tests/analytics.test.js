@@ -240,5 +240,91 @@ test('11. Filter periode Semua Bulan, Semester 1/2, Q1–Q4, dan Semua Tahun ber
   assert.strictEqual(resAll.cumulative.mode, 'yearly');
 });
 
+test('12. Executive Intelligence: 4 Area D660, Grade, Aging Buckets, Skenario MSCP ACC & Rekomendasi', () => {
+  const res = analytics.calculateDashboard(
+    SAMPLE_ROWS,
+    SAMPLE_SALES,
+    { month: 'DESEMBER', year: '2026', area: 'ALL' },
+    { mscpTargetPct: 60 },
+    { referenceDate: '2026-12-30' }
+  );
+  // 4 Area resmi D660 selalu terwakili
+  assert.strictEqual(res.areas.length, 4);
+  const ayani = res.areas.find(a => a.area === 'A.YANI');
+  assert.ok(ayani && ayani.do === 2);
+
+  // Grade sales tersedia
+  assert.ok(res.grades.length >= 2);
+  assert.ok(res.statusDistribution.some(s => s.key === 'DO' && s.count === 3));
+
+  // Aging buckets konsisten dengan total outstanding
+  const b = res.radar.agingBuckets;
+  assert.strictEqual(b.d0_7 + b.d8_14 + b.d15_30 + b.d31_plus + b.unknown, res.radar.total);
+
+  // MSCP ACC 1/2 = 50% (< 60%) -> butuh minimal 1 tambahan DO ACC ((1+1)/(2+1) = 66.7% >= 60%)
+  assert.strictEqual(res.pricing.neededAccDo, 1);
+  assert.ok(res.pricing.byTeam.length >= 1);
+  assert.ok(res.pricing.byArea.length >= 1);
+  assert.ok(Array.isArray(res.recommendations) && res.recommendations.length >= 1);
+});
+
+test('13. Edge Cases: Carry-over bukan SPK baru, MSCP numerator+denominator, & isolasi filter area', () => {
+  // Carry-over bulan Nov (PENDING/VALID) TIDAK boleh masuk SPK Resmi Desember
+  const decAll = analytics.calculateDashboard(
+    SAMPLE_ROWS,
+    SAMPLE_SALES,
+    { month: 'DESEMBER', year: '2026', area: 'ALL' },
+    { mscpTargetPct: 60 },
+    { referenceDate: '2026-12-30' }
+  );
+  // Di SAMPLE_ROWS Desember: 3 DO + 1 VALID + 1 APPROVE = 5 SPK Resmi (bukan 6 meski ada carry-over VALID Nov)
+  assert.strictEqual(decAll.totals.spk, 5);
+  assert.strictEqual(decAll.totals.osCarryOver, 2);
+
+  // Filter area NATAR hanya memfilter hasil NATAR, tidak memengaruhi perhitungan cabang penuh (area: 'ALL')
+  const decNatar = analytics.calculateDashboard(
+    SAMPLE_ROWS,
+    SAMPLE_SALES,
+    { month: 'DESEMBER', year: '2026', area: 'NATAR' },
+    { mscpTargetPct: 60 },
+    { referenceDate: '2026-12-30' }
+  );
+  assert.ok(decNatar.totals.spk < decAll.totals.spk);
+  assert.strictEqual(decAll.totals.spk, 5);
+
+  // Verifikasi rumus tambahan DO ACC terhadap perubahan numerator & denominator sekaligus:
+  // Contoh: 2 ACC dari 6 Kredit (33.3%), target 60% -> butuh x sehingga (2+x)/(6+x) >= 0.6 => 2+x >= 3.6+0.6x => 0.4x >= 1.6 => x = 4
+  const mscpRows = [
+    { idSpk: 'M1', namaCustomer: 'A', sales: 'Andi', status: 'DO', leasing: 'ACC', tgl: '01/12/2026', bulan: 'DESEMBER', tahun: '2026' },
+    { idSpk: 'M2', namaCustomer: 'B', sales: 'Andi', status: 'DO', leasing: 'ACC', tgl: '02/12/2026', bulan: 'DESEMBER', tahun: '2026' },
+    { idSpk: 'M3', namaCustomer: 'C', sales: 'Andi', status: 'DO', leasing: 'ADIRA', tgl: '03/12/2026', bulan: 'DESEMBER', tahun: '2026' },
+    { idSpk: 'M4', namaCustomer: 'D', sales: 'Andi', status: 'DO', leasing: 'BCA', tgl: '04/12/2026', bulan: 'DESEMBER', tahun: '2026' },
+    { idSpk: 'M5', namaCustomer: 'E', sales: 'Andi', status: 'DO', leasing: 'DFS', tgl: '05/12/2026', bulan: 'DESEMBER', tahun: '2026' },
+    { idSpk: 'M6', namaCustomer: 'F', sales: 'Andi', status: 'DO', leasing: 'OTO', tgl: '06/12/2026', bulan: 'DESEMBER', tahun: '2026' },
+    { idSpk: 'M7', namaCustomer: 'G', sales: 'Andi', status: 'DO', leasing: 'CASH', tgl: '07/12/2026', bulan: 'DESEMBER', tahun: '2026' },
+    { idSpk: 'M8', namaCustomer: 'H', sales: 'Andi', status: 'DO', leasing: '', tgl: '08/12/2026', bulan: 'DESEMBER', tahun: '2026' }
+  ];
+  const mscpRes = analytics.calculateDashboard(
+    mscpRows,
+    SAMPLE_SALES,
+    { month: 'DESEMBER', year: '2026', area: 'ALL' },
+    { mscpTargetPct: 60 },
+    { referenceDate: '2026-12-30' }
+  );
+  // CASH & leasing kosong TIDAK masuk denominator (credit = 6, bukan 8)
+  assert.strictEqual(mscpRes.pricing.credit, 6);
+  assert.strictEqual(mscpRes.pricing.neededAccDo, 4);
+  const x = mscpRes.pricing.neededAccDo;
+  assert.ok((mscpRes.pricing.acc + x) / (mscpRes.pricing.credit + x) >= 0.6);
+  assert.ok((mscpRes.pricing.acc + x - 1) / (mscpRes.pricing.credit + x - 1) < 0.6);
+
+  // Data kosong tidak dianggap nol
+  const emptyRes = analytics.calculateDashboard([], [], { month: 'DESEMBER', year: '2026', area: 'ALL' }, { mscpTargetPct: 60 });
+  assert.strictEqual(emptyRes.totals.targetDo, null);
+  assert.strictEqual(emptyRes.totals.hariKerja, null);
+  assert.strictEqual(emptyRes.marketSummary.totalMarket, null);
+  assert.strictEqual(emptyRes.pricing.mscp, null);
+});
+
 console.log('\nHasil: ' + passed + ' PASS, ' + failed + ' FAIL\n');
 if (failed > 0) process.exit(1);
