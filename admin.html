@@ -92,6 +92,7 @@
       </div>
 
       <nav class="sidebar-nav" role="tablist" aria-orientation="vertical">
+        <div class="nav-section-label">Executive Analytics</div>
         <button id="navDashboard" class="nav-item" type="button" role="tab" data-view="dashboard" aria-selected="true" title="Dashboard">
           <i data-lucide="home" aria-hidden="true"></i><span class="nav-label">Dashboard</span>
         </button>
@@ -112,13 +113,16 @@
         </button>
 
         <div class="nav-divider" aria-hidden="true"></div>
-
+        <div class="nav-section-label">Sales Operations</div>
         <button id="navSpvForm" class="nav-item" type="button" role="tab" data-view="spvform" aria-selected="false" title="Form SPV (Input &amp; Progress SPK)">
           <i data-lucide="file-plus-2" aria-hidden="true"></i><span class="nav-label">Form SPV</span>
         </button>
         <button id="navLogs" class="nav-item" type="button" role="tab" data-view="logs" aria-selected="false" title="Input Log Bulanan">
           <i data-lucide="calendar-range" aria-hidden="true"></i><span class="nav-label">Input Log Bulanan</span>
         </button>
+
+        <div class="nav-divider" aria-hidden="true"></div>
+        <div class="nav-section-label">Administration</div>
         <button id="navMaster" class="nav-item" type="button" role="tab" data-view="master" aria-selected="false" title="Kelola Master Data">
           <i data-lucide="database" aria-hidden="true"></i><span class="nav-label">Kelola Master Data</span>
         </button>
@@ -207,6 +211,7 @@
                 <span>Filter lanjutan</span>
                 <span id="advancedFilterBadge" class="filter-badge" hidden>0</span>
               </button>
+              <span id="scopeNoticePill" class="scope-pill" hidden>Cakupan: Cabang Penuh (D660)</span>
             </div>
           </div>
 
@@ -287,6 +292,9 @@
                 <i data-lucide="chevron-right" aria-hidden="true"></i>
               </button>
             </div>
+
+            <!-- Executive Action Recommendations (Deterministic Rule Engine) -->
+            <div id="execRecommendations" class="exec-rec-grid" aria-label="Rekomendasi tindakan eksekutif" hidden></div>
 
             <!-- 4 Main KPI Cards (MoM badge cleanly below main value inside card) -->
             <section class="kpi-grid" aria-label="Indikator kinerja utama">
@@ -381,6 +389,18 @@
                 <span class="sec-kpi-label">Hari kerja</span>
                 <strong id="kpiHariKerja" class="sec-kpi-value">—</strong>
               </div>
+            </section>
+
+            <!-- Performa 4 Area D660 (A.YANI, NATAR, KALIANDA, TANJUNG BINTANG) -->
+            <section class="card" style="margin-top:16px;" aria-labelledby="areaPerfHeading">
+              <div class="card-head">
+                <div class="card-title-with-icon">
+                  <i data-lucide="map-pin" aria-hidden="true"></i>
+                  <h2 id="areaPerfHeading" class="card-title">Performa 4 Area D660</h2>
+                </div>
+                <span class="card-subtitle">Klik area untuk memfilter dashboard</span>
+              </div>
+              <div id="areaPerformanceGrid" class="card-body area-perf-grid"></div>
             </section>
 
             <!-- Main Grid Row 1: Cumulative Chart + Prioritas Tindak Lanjut -->
@@ -538,6 +558,20 @@
             <article class="mini-kpi-card"><span class="mini-kpi-label">CANCEL / Bawaan</span><strong id="spkSumCancel" class="mini-kpi-value">—</strong></article>
           </section>
 
+          <div class="two-col-grid" style="margin-top:0;">
+            <section class="card">
+              <div class="card-head"><h2 class="card-title">Distribusi Status Transaksi</h2></div>
+              <div class="card-body">
+                <div id="spkStatusDistBar" class="composition-bar" role="img" aria-label="Distribusi status transaksi"></div>
+                <div id="spkStatusDistLegend" class="legend"></div>
+              </div>
+            </section>
+            <section class="card">
+              <div class="card-head"><h2 class="card-title">Aging Bucket Outstanding Aktif</h2></div>
+              <div id="spkAgingBuckets" class="card-body aging-bucket-grid"></div>
+            </section>
+          </div>
+
           <section class="card">
             <div class="card-head">
               <div>
@@ -652,6 +686,8 @@
                     <th scope="col" class="sort-th num" data-sort="do" aria-sort="none"><button type="button">DO <span class="sort-indicator">↕</span></button></th>
                     <th scope="col" class="sort-th num" data-sort="targetDo" aria-sort="none"><button type="button">Target DO <span class="sort-indicator">↕</span></button></th>
                     <th scope="col" class="num">Komitmen</th>
+                    <th scope="col" class="num">O/S</th>
+                    <th scope="col" class="num">Konversi</th>
                     <th scope="col" class="sort-th num" data-sort="ach" aria-sort="descending"><button type="button">Ach <span class="sort-indicator">↓</span></button></th>
                     <th scope="col" class="num">Gap DO</th>
                     <th scope="col">Status Risiko</th>
@@ -659,6 +695,31 @@
                 </thead>
                 <tbody id="peopleTableBody"></tbody>
                 <tfoot id="peopleTableFoot"></tfoot>
+              </table>
+            </div>
+          </section>
+
+          <section class="card">
+            <div class="card-head">
+              <div>
+                <h2 class="card-title">Performa Berdasarkan Grade Sales</h2>
+                <p class="card-subtitle">Rata-rata produktivitas DO per sales berdasarkan grade (C3, S3, S2, S1, S0).</p>
+              </div>
+              <span id="salesZeroDoBadge" class="badge badge-slate">—</span>
+            </div>
+            <div class="table-scroll">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th scope="col">Grade</th>
+                    <th scope="col" class="num">Sales Aktif</th>
+                    <th scope="col" class="num">SPK Resmi</th>
+                    <th scope="col" class="num">DO</th>
+                    <th scope="col" class="num">Rata-rata DO / Sales</th>
+                    <th scope="col" class="num">Konversi</th>
+                  </tr>
+                </thead>
+                <tbody id="salesGradeBody"></tbody>
               </table>
             </div>
           </section>
@@ -695,8 +756,8 @@
           <section class="card">
             <div class="card-head">
               <div>
-                <h2 class="card-title">Data Stok &amp; Aktivitas Unit Bulanan</h2>
-                <p class="card-subtitle">Cakupan skala cabang penuh (data yang belum diinput ditandai "Belum diinput", bukan 0).</p>
+                <h2 class="card-title">Product Intelligence — Transaksi &amp; Stok Bulanan</h2>
+                <p class="card-subtitle">Cakupan cabang penuh D660 (tidak terpengaruh filter area). Data stok belum diinput ditandai "—", bukan 0.</p>
               </div>
             </div>
             <div class="table-scroll table-scroll-sticky">
@@ -704,18 +765,19 @@
                 <thead>
                   <tr>
                     <th scope="col">Tipe Mobil</th>
+                    <th scope="col" class="num">SPK</th>
+                    <th scope="col" class="num">DO</th>
+                    <th scope="col" class="num">O/S</th>
+                    <th scope="col" class="num">DO/SPK</th>
                     <th scope="col" class="num">Stock Awal</th>
                     <th scope="col" class="num">NIK Lama</th>
                     <th scope="col" class="num">RRN</th>
                     <th scope="col" class="num">Alokasi</th>
-                    <th scope="col" class="num">OT</th>
-                    <th scope="col" class="num">OL</th>
+                    <th scope="col" class="num">OT / OL</th>
                     <th scope="col" class="num">Plan SPK</th>
-                    <th scope="col" class="num">MB</th>
-                    <th scope="col" class="num">Fakpol</th>
-                    <th scope="col" class="num">Prospek</th>
+                    <th scope="col" class="num">MB / Fakpol</th>
                     <th scope="col" class="num">Hot Prospek</th>
-                    <th scope="col">Indikator Stok</th>
+                    <th scope="col">Indikator</th>
                   </tr>
                 </thead>
                 <tbody id="productUnitBody"></tbody>
@@ -728,11 +790,28 @@
              VIEW 5: LEASING & MSCP ACC
              ================================================================ -->
         <section id="panelLeasing" class="view-panel view-stack" role="tabpanel" aria-labelledby="navLeasing" hidden>
-          <section class="kpi-grid" aria-label="Ringkasan leasing dan MSCP ACC">
-            <article class="kpi-card"><span class="mini-kpi-label">Total DO</span><strong id="leasKpiTotalDo" class="kpi-big">—</strong></article>
-            <article class="kpi-card"><span class="mini-kpi-label">Total DO Kredit</span><strong id="leasKpiCredit" class="kpi-big">—</strong></article>
-            <article class="kpi-card"><span class="mini-kpi-label">Total DO Cash</span><strong id="leasKpiCash" class="kpi-big">—</strong></article>
-            <article class="kpi-card"><span class="mini-kpi-label">MSCP ACC</span><strong id="leasKpiMscp" class="kpi-big">—</strong><span id="leasKpiTarget" class="kpi-sub">Target</span></article>
+          <!-- MSCP ACC Hero Intelligence Card -->
+          <section class="card mscp-hero-card">
+            <div class="card-body mscp-hero-grid">
+              <div class="mscp-hero-main">
+                <span class="mini-kpi-label">MSCP ACC (DO ACC / Total DO Kredit)</span>
+                <div class="mscp-hero-value-row">
+                  <strong id="leasKpiMscp" class="mscp-hero-big">—</strong>
+                  <span id="leasHeroBadge" class="badge badge-slate">Target 60%</span>
+                </div>
+                <div class="mscp-gauge-wrap" aria-hidden="true">
+                  <div class="mscp-gauge-track"><span id="leasGaugeFill"></span><i id="leasGaugeMarker" class="mscp-gauge-marker" style="left:60%;"></i></div>
+                  <div class="mscp-gauge-scale"><span>0%</span><span>Target 60%</span><span>100%</span></div>
+                </div>
+                <p id="leasScenarioNote" class="kpi-sub" style="margin-top:6px;">CASH dan leasing kosong dikecualikan dari denominator MSCP ACC.</p>
+              </div>
+              <div class="mscp-hero-stats">
+                <div class="mini-kpi-card"><span class="mini-kpi-label">Total DO</span><strong id="leasKpiTotalDo" class="mini-kpi-value">—</strong></div>
+                <div class="mini-kpi-card"><span class="mini-kpi-label">DO Kredit (Denominator)</span><strong id="leasKpiCredit" class="mini-kpi-value">—</strong></div>
+                <div class="mini-kpi-card"><span class="mini-kpi-label">DO Cash</span><strong id="leasKpiCash" class="mini-kpi-value">—</strong></div>
+                <div class="mini-kpi-card"><span class="mini-kpi-label">Target MSCP</span><strong id="leasKpiTarget" class="mini-kpi-value">60%</strong></div>
+              </div>
+            </div>
           </section>
 
           <div class="two-col-grid" style="margin-top:0;">
@@ -743,6 +822,27 @@
             <section class="card">
               <div class="card-head"><h2 class="card-title">Distribusi per Leasing (DO)</h2></div>
               <div class="card-body"><div class="chart-box-md"><canvas id="leasingBarChart" aria-label="Bar chart distribusi leasing" role="img"></canvas></div></div>
+            </section>
+          </div>
+
+          <div class="two-col-grid" style="margin-top:0;">
+            <section class="card">
+              <div class="card-head"><h2 class="card-title">Performa MSCP ACC per Tim SPV</h2></div>
+              <div class="table-scroll">
+                <table class="data-table">
+                  <thead><tr><th scope="col">Team / SF</th><th scope="col" class="num">ACC</th><th scope="col" class="num">Kredit</th><th scope="col" class="num">Cash</th><th scope="col" class="num">MSCP ACC</th></tr></thead>
+                  <tbody id="leasingByTeamBody"></tbody>
+                </table>
+              </div>
+            </section>
+            <section class="card">
+              <div class="card-head"><h2 class="card-title">Performa MSCP ACC per Area D660</h2></div>
+              <div class="table-scroll">
+                <table class="data-table">
+                  <thead><tr><th scope="col">Area</th><th scope="col" class="num">ACC</th><th scope="col" class="num">Kredit</th><th scope="col" class="num">Cash</th><th scope="col" class="num">MSCP ACC</th></tr></thead>
+                  <tbody id="leasingByAreaBody"></tbody>
+                </table>
+              </div>
             </section>
           </div>
 
@@ -781,12 +881,24 @@
             <article class="kpi-card"><span class="mini-kpi-label">Rank Cabang</span><strong id="mktKpiRank" class="kpi-big">—</strong></article>
           </section>
 
-          <div class="two-col-grid" style="margin-top:0;">
-            <section class="card">
+          <section id="marketEmptyState" class="card empty-state-card" hidden>
+            <div class="empty-state-inner">
+              <span class="empty-state-icon"><i data-lucide="trending-up" aria-hidden="true"></i></span>
+              <h2 class="empty-state-title">Data Market Polreg &amp; Kompetitor Belum Diinput</h2>
+              <p class="empty-state-desc">Lengkapi data Polreg dan realisasi DO dealer kompetitor untuk periode ini melalui menu Input Log Bulanan agar grafik pangsa pasar dan perbandingan kompetitor tampil otomatis.</p>
+              <div class="empty-state-actions">
+                <button type="button" id="gotoLogMarketBtn" class="btn btn-primary"><i data-lucide="calendar-range" aria-hidden="true"></i><span>Input Market Polreg</span></button>
+                <button type="button" id="gotoLogKompBtn" class="btn btn-secondary"><i data-lucide="bar-chart-2" aria-hidden="true"></i><span>Input DO Kompetitor</span></button>
+              </div>
+            </div>
+          </section>
+
+          <div id="marketChartsGrid" class="two-col-grid" style="margin-top:0;">
+            <section id="marketShareChartCard" class="card">
               <div class="card-head"><h2 class="card-title">Market Share Daihatsu per Tipe (%)</h2></div>
               <div class="card-body"><div class="chart-box-md"><canvas id="marketShareChart" aria-label="Grafik market share per tipe" role="img"></canvas></div></div>
             </section>
-            <section class="card">
+            <section id="competitorChartCard" class="card">
               <div class="card-head"><h2 class="card-title">Ranking DO Kompetitor</h2></div>
               <div class="card-body"><div class="chart-box-md"><canvas id="competitorChart" aria-label="Grafik ranking DO kompetitor" role="img"></canvas></div></div>
             </section>
@@ -871,6 +983,17 @@
             </div>
           </div>
 
+          <section class="card" style="margin-bottom:14px;" aria-label="OSR Data Readiness Checklist">
+            <div class="card-head" style="padding:12px 18px;">
+              <div class="card-title-with-icon">
+                <i data-lucide="clipboard-check" aria-hidden="true"></i>
+                <h3 class="card-title" style="font-size:14px;">OSR Data Readiness Checklist</h3>
+              </div>
+              <span id="osrReadinessSummary" class="period-summary-pill">Memeriksa kelengkapan…</span>
+            </div>
+            <div id="osrReadinessChecklist" class="readiness-grid"></div>
+          </section>
+
           <div id="logSubTabs" class="subtab-list" role="group" aria-label="Pilih jenis data bulanan"></div>
           <div id="logsContent" class="logs-content"></div>
           <div id="logDirtyBadge" class="sticky-save-bar" role="status" hidden>
@@ -900,6 +1023,14 @@
               <span class="draft-status" id="draftStatus" aria-live="polite">Memuat master data…</span>
             </div>
           </div>
+
+          <section id="masterQualitySummary" class="kpi-grid-5" style="margin-bottom:14px;" aria-label="Ringkasan Kualitas Master Data">
+            <article class="mini-kpi-card"><span class="mini-kpi-label">Sales Aktif</span><strong id="mqActiveSales" class="mini-kpi-value">—</strong></article>
+            <article class="mini-kpi-card"><span class="mini-kpi-label">Tanpa Tim</span><strong id="mqNoTeam" class="mini-kpi-value">—</strong></article>
+            <article class="mini-kpi-card"><span class="mini-kpi-label">Tanpa Area</span><strong id="mqNoArea" class="mini-kpi-value">—</strong></article>
+            <article class="mini-kpi-card"><span class="mini-kpi-label">Profil Belum Lengkap</span><strong id="mqIncomplete" class="mini-kpi-value">—</strong></article>
+            <article class="mini-kpi-card"><span class="mini-kpi-label">Distribusi Tim</span><span id="mqTeamDist" class="kpi-sub" style="margin-top:2px;font-weight:600;color:var(--text-primary);">—</span></article>
+          </section>
 
           <div class="info-callout" style="margin-bottom:14px;">
             <strong>Catatan Target:</strong> Target pada Master Sales merupakan referensi bawaan. Target aktual bulanan yang digunakan Dashboard &amp; OSR dikelola melalui menu <strong>Input Log Bulanan</strong>.
@@ -968,8 +1099,23 @@
              ================================================================ -->
         <section id="panelExport" class="view-panel view-stack" role="tabpanel" aria-labelledby="navExport" hidden>
           <div class="info-callout">
-            <strong>Cakupan Laporan Resmi:</strong> Seluruh file Excel menggunakan template resmi Astra Daihatsu berskala <strong>cabang penuh DSO Lampung Ahmad Yani (D660)</strong> sesuai bulan dan tahun terpilih.
+            <strong>Cakupan Laporan Resmi:</strong> Seluruh file Excel menggunakan template resmi Astra Daihatsu berskala <strong>cabang penuh DSO Lampung Ahmad Yani (D660)</strong> sesuai bulan dan tahun terpilih (tidak terpengaruh filter area).
           </div>
+
+          <section id="exportChecklistCard" class="card">
+            <div class="card-head">
+              <div class="card-title-with-icon">
+                <i data-lucide="clipboard-check" aria-hidden="true"></i>
+                <div>
+                  <h2 class="card-title">Pre-export Checklist &amp; Ringkasan Cabang Penuh</h2>
+                  <p id="exportSummaryLine" class="card-subtitle">Memeriksa kelengkapan data periode terpilih…</p>
+                </div>
+              </div>
+              <button type="button" class="btn btn-secondary" data-goto-view="logs" style="height:34px;font-size:12px;">Lengkapi di Input Log &rarr;</button>
+            </div>
+            <div id="exportChecklistGrid" class="readiness-grid"></div>
+          </section>
+
           <div class="export-grid">
             <section class="card export-card">
               <div class="card-head">
@@ -986,6 +1132,7 @@
                   <div class="export-meta-row"><span>Periode</span><strong id="exportPeriodText">Desember 2026</strong></div>
                   <div class="export-meta-row"><span>Cakupan</span><strong>Cabang Penuh (D660)</strong></div>
                   <div class="export-meta-row"><span>Sheet</span><strong>Rekap Monitoring Resmi</strong></div>
+                  <div class="export-meta-row"><span>Nama File</span><strong id="exportMonFilename">—</strong></div>
                 </div>
                 <label class="checkbox-label" for="keepSpk">
                   <input id="keepSpk" type="checkbox">
@@ -1012,6 +1159,7 @@
                   <div class="export-meta-row"><span>Periode</span><strong id="exportOsrPeriodText">Desember 2026</strong></div>
                   <div class="export-meta-row"><span>Cakupan</span><strong>Cabang Penuh (D660)</strong></div>
                   <div class="export-meta-row"><span>Sheet</span><strong>People, Product, Pricing, Activity, Market, Kompetitor</strong></div>
+                  <div class="export-meta-row"><span>Nama File</span><strong id="exportOsrFilename">—</strong></div>
                 </div>
                 <button id="downloadOsr" type="button" class="btn btn-secondary" disabled>
                   <i data-lucide="download" aria-hidden="true"></i><span>Download OSR</span>
