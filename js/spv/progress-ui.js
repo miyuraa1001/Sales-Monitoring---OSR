@@ -17,7 +17,7 @@
   } = App.SpvFields;
 
   function createProgressUI(state, deps) {
-    const { setField, toast, loadRows, loadMaster } = deps;
+    const { setField, syncPaymentUI, isSpvRestricted, toast, loadRows, loadMaster } = deps;
 
     function badgeFor(value) {
       const status = statusValue(value);
@@ -95,7 +95,12 @@
       appendSecondaryCell(customer, fieldValue(row, 'namaCustomer'), shortDate(fieldValue(row, 'tgl')));
 
       const sales = tableCell('Sales / SF');
-      appendSecondaryCell(sales, fieldValue(row, 'sales'), fieldValue(row, 'sf'));
+      const rowSf = textValue(fieldValue(row, 'sf'));
+      appendSecondaryCell(sales, fieldValue(row, 'sales'), rowSf);
+      if (typeof isSpvRestricted === 'function' && isSpvRestricted() && rowSf && typeof teamMatches === 'function' && !teamMatches(rowSf, state.spvTeam)) {
+        const hist = node('span', 'hist-team-pill', 'Tim historis: ' + rowSf);
+        sales.append(hist);
+      }
 
       const type = tableCell('Tipe');
       appendSecondaryCell(type, fieldValue(row, 'tipe'), fieldValue(row, 'varian'));
@@ -177,9 +182,13 @@
         return !query || searchable.includes(query);
       });
 
+      const officialCount = filtered.filter(r => ['VALID', 'APPROVE', 'DO'].includes(statusValue(fieldValue(r, 'status')))).length;
+      const osCount = filtered.filter(r => ['PENDING', 'VALID', 'APPROVE'].includes(statusValue(fieldValue(r, 'status')))).length;
+      const cancelCount = filtered.filter(r => statusValue(fieldValue(r, 'status')) === 'CANCEL').length;
+
       $('resultCount').replaceChildren(
-        node('strong', '', String(filtered.length)),
-        document.createTextNode(' dari ' + state.rows.length + ' SPK')
+        node('strong', '', String(filtered.length) + ' Transaksi'),
+        document.createTextNode(' · ' + officialCount + ' SPK Resmi · ' + osCount + ' O/S · ' + cancelCount + ' CANCEL (dari ' + state.rows.length + ' total)')
       );
 
       if (!filtered.length) {
@@ -228,10 +237,29 @@
         tr.classList.toggle('is-selected', tr.dataset.rowId === idSpk);
       });
 
+      const { formatRupiahDisplay } = App.SpvFields;
+      const curLeasing = textValue(fieldValue(row, 'leasing')).toUpperCase();
+      const curMetode = textValue(fieldValue(row, 'metodeBayar')).toUpperCase() || (curLeasing === 'CASH' ? 'CASH' : 'KREDIT');
+
       EDIT_FIELDS.forEach(field => {
+        if (field.name === 'metodeBayar') {
+          setField('update', 'metodeBayar', curMetode);
+          return;
+        }
+        if (['leasingOther', 'leasing2Other', 'leasing3Other'].includes(field.name)) {
+          setField('update', field.name, '');
+          return;
+        }
         const value = fieldValue(row, field.name);
-        setField('update', field.name, field.name === 'tglApprove' || field.name === 'planDo' ? formatDateForEdit(value) : value);
+        if (['tglApprove', 'planDo', 'tglDo'].includes(field.name)) {
+          setField('update', field.name, formatDateForEdit(value));
+        } else if (field.currency) {
+          setField('update', field.name, formatRupiahDisplay(value));
+        } else {
+          setField('update', field.name, value);
+        }
       });
+      if (typeof syncPaymentUI === 'function') syncPaymentUI('update');
 
       $('updateError').hidden = true;
       $('updateError').textContent = '';

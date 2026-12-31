@@ -240,5 +240,54 @@ test('11. Filter periode Semua Bulan, Semester 1/2, Q1–Q4, dan Semua Tahun ber
   assert.strictEqual(resAll.cumulative.mode, 'yearly');
 });
 
+test('12. Dynamic Payment (CASH/KREDIT), Leasing Final berbeda dari Leasing 1, OTHER & Multi-Branch D660/D664', () => {
+  const paymentRows = [
+    // 1. Transaksi CASH dengan tanda jadi aktual (DP & DP disetujui kosong) -> TIDAK masuk denominator MSCP ACC
+    { idSpk: 'P1', namaCustomer: 'Cash A', sales: 'Andi', sf: 'TEAM BM', area: 'A.YANI', status: 'DO', metodeBayar: 'CASH', leasing: 'CASH', tandaJadi: '5000000', dp: '', dpDisetujui: '', tgl: '02/12/2026', bulan: 'DESEMBER', tahun: '2026' },
+    // 2. Transaksi Kredit ACC
+    { idSpk: 'P2', namaCustomer: 'Acc B', sales: 'Andi', sf: 'TEAM BM', area: 'A.YANI', status: 'DO', metodeBayar: 'KREDIT', leasing: 'ACC', leasing1Awal: 'ACC', tgl: '03/12/2026', bulan: 'DESEMBER', tahun: '2026' },
+    // 3. Leasing Final berbeda dari Leasing 1 (diajukan ke ACC, ditolak, final di ADIRA -> 1 DO Non-ACC)
+    { idSpk: 'P3', namaCustomer: 'Switch C', sales: 'Dimas', sf: 'TEAM MUNASIR', area: 'NATAR', status: 'DO', metodeBayar: 'KREDIT', leasing: 'ADIRA', leasing1Awal: 'ACC', leasing2: 'ADIRA', statusLeasing1: 'REJECT', statusLeasing2: 'APPROVE', tgl: '04/12/2026', bulan: 'DESEMBER', tahun: '2026' },
+    // 4. Transaksi OTHER leasing (nama aktual tersimpan: "BFI FINANCE") -> 1 DO Non-ACC
+    { idSpk: 'P4', namaCustomer: 'Other D', sales: 'Dimas', sf: 'TEAM MUNASIR', area: 'NATAR', status: 'DO', metodeBayar: 'KREDIT', leasing: 'BFI FINANCE', leasing2: 'OTO', leasing3: 'MUF', tgl: '05/12/2026', bulan: 'DESEMBER', tahun: '2026' }
+  ];
+
+  const res = analytics.calculateDashboard(
+    paymentRows,
+    SAMPLE_SALES,
+    { month: 'DESEMBER', year: '2026', area: 'ALL' },
+    { mscpTargetPct: 60 },
+    { referenceDate: '2026-12-30' }
+  );
+
+  // 1 SPK = 1 DO walaupun diajukan ke beberapa leasing (total 4 DO)
+  assert.strictEqual(res.totals.do, 4);
+  // CASH (P1) dikecualikan dari denominator kredit -> credit = 3
+  assert.strictEqual(res.pricing.cash, 1);
+  assert.strictEqual(res.pricing.credit, 3);
+  assert.strictEqual(res.pricing.acc, 1);
+  assert.strictEqual(res.pricing.nonacc, 2);
+  // MSCP ACC = 1 / 3 = 33.33% (menggunakan Leasing Final P3=ADIRA, bukan Leasing 1 Awal=ACC)
+  assert.ok(Math.abs(res.pricing.mscp - (100 / 3)) < 0.01);
+
+  // Konsistensi Multi-Branch D664
+  const d664Sales = [{ nama: 'Bagus', team: 'TEAM LAMTIM 1', grade: 'C3', area: 'METRO', targetSpk: 5, targetDo: 4 }];
+  const d664Rows = [
+    { idSpk: 'D664-1', namaCustomer: 'Slamet', sales: 'Bagus', sf: 'TEAM LAMTIM 1', area: 'METRO', status: 'DO', metodeBayar: 'KREDIT', leasing: 'ACC', tgl: '10/12/2026', bulan: 'DESEMBER', tahun: '2026' },
+    { idSpk: 'D664-2', namaCustomer: 'Dedi', sales: 'Bagus', sf: 'TEAM LAMTIM 1', area: 'METRO', status: 'DO', metodeBayar: 'CASH', leasing: 'CASH', tgl: '11/12/2026', bulan: 'DESEMBER', tahun: '2026' }
+  ];
+  const resD664 = analytics.calculateDashboard(
+    d664Rows,
+    d664Sales,
+    { month: 'DESEMBER', year: '2026', area: 'ALL' },
+    { mscpTargetPct: 60 },
+    { referenceDate: '2026-12-30' }
+  );
+  assert.strictEqual(resD664.totals.do, 2);
+  assert.strictEqual(resD664.pricing.cash, 1);
+  assert.strictEqual(resD664.pricing.credit, 1);
+  assert.strictEqual(resD664.pricing.mscp, 100);
+});
+
 console.log('\nHasil: ' + passed + ' PASS, ' + failed + ' FAIL\n');
 if (failed > 0) process.exit(1);

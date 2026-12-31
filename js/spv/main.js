@@ -39,7 +39,10 @@
     PAYMENT_FIELDS,
     STATUS_FIELDS,
     CREATE_FIELDS,
+    ALL_FIELD_DEFS,
     EDIT_FIELDS,
+    PAYMENT_METHODS,
+    LEASING_STATUSES,
     nowJakarta,
     currentMonth,
     todayDDMM,
@@ -47,6 +50,9 @@
     statusValue,
     validDateSPK,
     normalizeDateSPK,
+    parseRupiah,
+    formatRupiahDisplay,
+    normalizeLeasingName,
     fieldValue,
     rowId,
     masterOptions,
@@ -56,22 +62,34 @@
     payloadFromForm
   } = App.SpvFields;
 
+  function createEmptyMaster() {
+    return {
+      sf: [], sales: [], bulan: [], status: STATUSES.slice(),
+      tipe: [], leasing: [], proses: [], statusUnit: [],
+      sumberProspek: [], cabang: []
+    };
+  }
+
   const state = {
     user: null,
     spvTeam: '',
     branch: DEFAULT_BRANCH,
-    master: getDefaultSpvMaster(DEFAULT_BRANCH),
+    master: DEMO_MODE ? getDefaultSpvMaster(DEFAULT_BRANCH) : createEmptyMaster(),
     salesList: [],
     masterReady: false,
     masterLoading: false,
     rows: [],
+    allTeamRows: [],
+    dashLoading: false,
     rowsLoading: false,
     rowsError: '',
-    tab: 'input',
+    tab: 'dashboard',
     requestId: 0,
     creating: false,
     updating: false,
     selectedId: null,
+    selectedOriginalStatus: '',
+    selectedOriginalTglDo: '',
     previousFocus: null,
     loadedMonth: null,
     demoRows: null,
@@ -124,6 +142,15 @@
     if (name === 'status') {
       return STATUSES.map(value => ({ value, label: value }));
     }
+    if (name === 'metodeBayar') {
+      return PAYMENT_METHODS.map(value => ({ value, label: value }));
+    }
+    if (name === 'leasingStatus') {
+      return LEASING_STATUSES.map(value => ({ value, label: value }));
+    }
+    if (name === 'leasingAlt') {
+      return masterOptions(state.master.leasing).filter(item => item.value.toUpperCase() !== 'CASH');
+    }
     if (name === 'sales' && state.salesList.length) {
       const selectedTeam = isSpvRestricted()
         ? state.spvTeam
@@ -140,6 +167,135 @@
     return masterOptions(state.master[name]);
   }
 
+  function syncPaymentUI(prefix, sourceField = '') {
+    const metodeEl = $(prefix + '_metodeBayar');
+    const leasingEl = $(prefix + '_leasing');
+    if (!metodeEl || !leasingEl) return;
+
+    // Sinkronisasi 2 arah antara Metode Bayar dan pilihan Leasing = CASH
+    if (sourceField === 'leasing') {
+      if (statusValue(leasingEl.value) === 'CASH') {
+        metodeEl.value = 'CASH';
+      } else if (textValue(leasingEl.value) && statusValue(metodeEl.value) === 'CASH') {
+        metodeEl.value = 'KREDIT';
+      }
+    } else if (sourceField === 'metodeBayar') {
+      if (statusValue(metodeEl.value) === 'CASH') {
+        setField(prefix, 'leasing', 'CASH');
+      } else if (statusValue(leasingEl.value) === 'CASH') {
+        leasingEl.value = '';
+      }
+    }
+
+    const isCash = statusValue(metodeEl.value) === 'CASH' || statusValue(leasingEl.value) === 'CASH';
+    if (isCash && statusValue(metodeEl.value) !== 'CASH') metodeEl.value = 'CASH';
+    if (isCash && statusValue(leasingEl.value) !== 'CASH') setField(prefix, 'leasing', 'CASH');
+
+    const creditOnlyFields = ['inAcc', 'leasing2', 'leasing3', 'dp', 'dpDisetujui', 'statusLeasing1', 'statusLeasing2', 'statusLeasing3', 'alasanReject'];
+    creditOnlyFields.forEach(fname => {
+      const el = $(prefix + '_' + fname);
+      if (!el) return;
+      el.disabled = isCash || (prefix === 'create' ? state.creating : state.updating);
+      el.classList.toggle('is-cash-na', isCash);
+      if (isCash) {
+        el.value = '';
+        if (el.tagName === 'INPUT') el.placeholder = 'Tidak Berlaku (CASH)';
+      } else if (el.tagName === 'INPUT') {
+        const def = ALL_FIELD_DEFS.find(f => f.name === fname);
+        el.placeholder = (def && def.placeholder) || '';
+      }
+    });
+
+    // Dynamic OTHER Leasing inputs (Leasing 1, 2, 3)
+    [['leasing', 'leasingOther'], ['leasing2', 'leasing2Other'], ['leasing3', 'leasing3Other']].forEach(([selName, otherName]) => {
+      const selEl = $(prefix + '_' + selName);
+      const othEl = $(prefix + '_' + otherName);
+      if (!selEl || !othEl) return;
+      const showOther = !isCash && statusValue(selEl.value) === 'OTHER';
+      const wrap = othEl.closest('.field');
+      if (wrap) wrap.hidden = !showOther;
+      othEl.required = showOther;
+      if (!showOther) othEl.value = '';
+    });
+  }
+
+  function resolveAndValidatePayment(prefix, payload) {
+    const rawMetode = statusValue(payload.metodeBayar);
+    const rawLeasing = statusValue(payload.leasing);
+    const isCash = rawMetode === 'CASH' || rawLeasing === 'CASH';
+
+    // Tanda Jadi tetap nominal aktual (dibersihkan format Rupiahnya jika numerik)
+    if (Object.prototype.hasOwnProperty.call(payload, 'tandaJadi')) {
+      payload.tandaJadi = parseRupiah(payload.tandaJadi);
+    }
+
+    if (isCash) {
+      payload.metodeBayar = 'CASH';
+      payload.leasing = 'CASH';
+      payload.inAcc = '';
+      payload.leasing2 = '';
+      payload.leasing3 = '';
+      payload.dp = '';
+      payload.dpDisetujui = '';
+      payload.statusLeasing1 = '';
+      payload.statusLeasing2 = '';
+      payload.statusLeasing3 = '';
+      payload.alasanReject = '';
+      delete payload.leasingOther;
+      delete payload.leasing2Other;
+      delete payload.leasing3Other;
+      return { ok: true };
+    }
+
+    payload.metodeBayar = 'KREDIT';
+    const knownLeasings = new Set(masterOptions(state.master.leasing).map(o => normalizeLeasingName(o.value)));
+
+    const pairs = [
+      ['leasing', 'leasingOther', 'Leasing 1'],
+      ['leasing2', 'leasing2Other', 'Leasing 2'],
+      ['leasing3', 'leasing3Other', 'Leasing 3']
+    ];
+    for (let i = 0; i < pairs.length; i++) {
+      const [key, othKey, label] = pairs[i];
+      if (!Object.prototype.hasOwnProperty.call(payload, key)) continue;
+      let val = normalizeLeasingName(payload[key]);
+      if (val === 'OTHER') {
+        const custom = normalizeLeasingName(payload[othKey]);
+        if (!custom || custom === 'OTHER' || custom === 'CASH') {
+          return { ok: false, error: 'Nama Leasing Lainnya pada ' + label + ' wajib diisi dengan nama leasing aktual.' };
+        }
+        if (knownLeasings.has(custom)) {
+          toast('info', 'Leasing sudah tersedia di Master', '"' + custom + '" sudah terdaftar di Master Data dan otomatis diselaraskan.');
+        }
+        val = custom;
+      }
+      if (i > 0 && val === 'CASH') {
+        return { ok: false, error: 'CASH tidak boleh dipilih sebagai ' + label + ' pada transaksi kredit.' };
+      }
+      payload[key] = val;
+      delete payload[othKey];
+    }
+
+    // Cegah duplikasi pilihan antar Leasing 1, 2, dan 3
+    const chosen = [payload.leasing, payload.leasing2, payload.leasing3].filter(Boolean);
+    if (new Set(chosen).size !== chosen.length) {
+      return { ok: false, error: 'Pilihan Leasing 1, Leasing 2, dan Leasing 3 tidak boleh duplikat.' };
+    }
+
+    if (Object.prototype.hasOwnProperty.call(payload, 'dp')) {
+      payload.dp = parseRupiah(payload.dp);
+    }
+    if (Object.prototype.hasOwnProperty.call(payload, 'dpDisetujui')) {
+      payload.dpDisetujui = parseRupiah(payload.dpDisetujui);
+    }
+
+    // Peringatan halus jika DP disetujui > 0 saat status masih PENDING
+    if (payload.status === 'PENDING' && payload.dpDisetujui && Number(payload.dpDisetujui) > 0) {
+      toast('info', 'Catatan konsistensi nominal', 'DP Disetujui terisi sementara status SPK masih PENDING.');
+    }
+    return { ok: true };
+  }
+
   function renderFields() {
     CUSTOMER_FIELDS.forEach(field => $('customerFields').append(buildField(field, 'create', optionsFor)));
     PAYMENT_FIELDS.forEach(field => $('paymentFields').append(buildField(field, 'create', optionsFor)));
@@ -151,15 +307,17 @@
     const control = $(prefix + '_' + name);
     if (!control) return;
     let data = textValue(value);
-    if (name === 'status') data = statusValue(data);
+    if (name === 'status' || name === 'metodeBayar') data = statusValue(data);
     if (control.tagName === 'SELECT') {
       const choices = optionsFor(control.dataset.master);
-      const config = CREATE_FIELDS.find(field => field.name === name);
+      const config = ALL_FIELD_DEFS.find(field => field.name === name) || { label: name };
       fillSelect(control, choices, {
-        placeholder: 'Pilih ' + config.label.toLowerCase(),
+        placeholder: state.masterReady || DEMO_MODE || ['status', 'metodeBayar', 'leasingStatus'].includes(name)
+          ? ('Pilih ' + config.label.toLowerCase())
+          : 'Memuat data…',
         noBlank: control.dataset.noBlank === 'true',
         selected: data,
-        keepUnknown: prefix === 'update' && !!data
+        keepUnknown: (prefix === 'update' || name === 'leasing') && !!data
       });
     } else {
       control.value = data;
@@ -197,8 +355,10 @@
     setField('create', 'bulan', preferredMonth());
     setField('create', 'cabang', preferredBranch());
     setField('create', 'nik', '2026');
+    setField('create', 'metodeBayar', 'KREDIT');
     setField('create', 'status', 'PENDING');
     syncTglDoField('create');
+    syncPaymentUI('create');
     lockSpvSfControl();
     $('create_namaCustomer').setCustomValidity('');
     $('create_tgl').setCustomValidity('');
@@ -334,9 +494,10 @@
 
   async function getSpkData(bulan) {
     if (DEMO_MODE) {
-      return getDemoRows().filter(row => statusValue(row.bulan) === statusValue(bulan) && rowBelongsToSpv(row));
+      return getDemoRows().filter(row => (!bulan || statusValue(row.bulan) === statusValue(bulan)) && rowBelongsToSpv(row));
     }
-    const query = { bulan };
+    const query = {};
+    if (bulan) query.bulan = bulan;
     if (isSpvRestricted()) query.sf = state.spvTeam;
     const response = await gasRequest('getSpk', { branch: state.branch, query, timeoutMs: 25000 });
     if (!Array.isArray(response.rows)) throw new Error('Daftar SPK pada respons server tidak valid.');
@@ -383,9 +544,17 @@
 
   const progressUI = App.SpvProgress.create(state, {
     setField,
+    syncPaymentUI,
+    isSpvRestricted,
     toast,
     loadRows: () => loadRows(),
     loadMaster: () => loadMaster()
+  });
+
+  const spvDashboardUI = App.SpvDashboard.create(state, {
+    isSpvRestricted,
+    openUpdateModal: (row, trigger) => progressUI.openUpdateModal(row, trigger),
+    switchTab: tab => switchTab(tab)
   });
 
   const teamUI = App.SpvTeam.create(state, {
@@ -436,6 +605,28 @@
       noBlank: true,
       selected: firstLoad ? preferredProgressMonth() : ($('filterMonth').value || preferredMonth())
     });
+    if ($('dashMonth')) {
+      fillSelect($('dashMonth'), optionsFor('bulan'), {
+        noBlank: true,
+        selected: firstLoad ? preferredProgressMonth() : ($('dashMonth').value || preferredMonth())
+      });
+    }
+    if ($('dashYear')) {
+      const yearChoices = (YEARS || ['2025', '2026', '2027']).map(y => ({ value: y, label: y }));
+      fillSelect($('dashYear'), yearChoices, {
+        placeholder: 'Semua Tahun',
+        noBlank: false,
+        selected: firstLoad ? nowJakarta().year : ($('dashYear').value || '')
+      });
+    }
+    if ($('filterYearSpv')) {
+      const yearChoices = (YEARS || ['2025', '2026', '2027']).map(y => ({ value: y, label: y }));
+      fillSelect($('filterYearSpv'), yearChoices, {
+        placeholder: 'Semua Tahun',
+        noBlank: false,
+        selected: firstLoad ? '' : ($('filterYearSpv').value || '')
+      });
+    }
     const teamWrap = $('filterTeamWrap');
     const teamSel = $('filterTeam');
     if (teamWrap && teamSel) {
@@ -453,9 +644,25 @@
     }
     if (firstLoad) {
       setField('create', 'bulan', preferredMonth());
+      setField('create', 'metodeBayar', 'KREDIT');
       setField('create', 'status', 'PENDING');
     }
+    syncPaymentUI('create');
     lockSpvSfControl();
+  }
+
+  async function loadDashboardRows() {
+    if (!state.masterReady) return;
+    state.dashLoading = true;
+    spvDashboardUI.render();
+    try {
+      state.allTeamRows = await getSpkData('');
+    } catch (_) {
+      // Fallback ke state.rows jika gagal memuat seluruh periode
+    } finally {
+      state.dashLoading = false;
+      spvDashboardUI.render();
+    }
   }
 
   async function loadMaster() {
@@ -486,6 +693,7 @@
       }
 
       if (state.tab === 'progress') await loadRows();
+      await loadDashboardRows();
       teamUI.renderTeam();
     } catch (error) {
       state.masterReady = false;
@@ -549,23 +757,29 @@
      ======================================================================== */
 
   function switchTab(tab, focusTab = false) {
-    const validTabs = ['input', 'progress', 'team'];
+    const validTabs = ['dashboard', 'input', 'progress', 'team'];
     if (!validTabs.includes(tab)) return;
     state.tab = tab;
     const map = {
+      dashboard: { btn: 'tabDashboard', panel: 'panelDashboard' },
       input: { btn: 'tabInput', panel: 'panelInput' },
       progress: { btn: 'tabProgress', panel: 'panelProgress' },
       team: { btn: 'tabTeam', panel: 'panelTeam' }
     };
     validTabs.forEach(key => {
       const active = key === tab;
-      $(map[key].btn).setAttribute('aria-selected', String(active));
-      $(map[key].btn).tabIndex = active ? 0 : -1;
-      $(map[key].panel).hidden = !active;
+      if ($(map[key].btn)) {
+        $(map[key].btn).setAttribute('aria-selected', String(active));
+        $(map[key].btn).tabIndex = active ? 0 : -1;
+      }
+      if ($(map[key].panel)) $(map[key].panel).hidden = !active;
     });
-    if (focusTab) $(map[tab].btn).focus();
+    if (focusTab && $(map[tab].btn)) $(map[tab].btn).focus();
+    try { global.scrollTo({ top: 0, behavior: 'instant' }); } catch (_) { global.scrollTo(0, 0); }
 
-    if (tab === 'progress') {
+    if (tab === 'dashboard') {
+      spvDashboardUI.render();
+    } else if (tab === 'progress') {
       if (state.masterReady) loadRows();
       else {
         state.rowsError = state.masterLoading ? '' : 'Data master belum siap. Muat ulang koneksi terlebih dahulu.';
@@ -598,6 +812,11 @@
     }
 
     payload.tgl = normalizeDateSPK(payload.tgl);
+    const payCheck = resolveAndValidatePayment('create', payload);
+    if (!payCheck.ok) {
+      toast('error', 'Data pembayaran belum valid', payCheck.error);
+      return;
+    }
     if (payload.status === 'DO') {
       if (payload.tglDo && !validDateSPK(payload.tglDo)) {
         toast('error', 'Format Tanggal DO tidak valid', 'Gunakan format dd/mm/yyyy.');
@@ -641,6 +860,7 @@
         payload.namaCustomer + ' · ' + payload.bulan + (DEMO_MODE ? ' · Data lokal' : '')
       );
       if (state.tab === 'progress') await loadRows();
+      await loadDashboardRows();
       teamUI.renderTeam();
     } catch (error) {
       toast('error', 'SPK gagal disimpan', error.message);
@@ -661,7 +881,13 @@
 
     const idSpk = state.selectedId;
     const payload = payloadFromForm($('updateForm'), EDIT_FIELDS);
-    ['status', 'leasing', 'proses', 'statusUnit'].forEach(k => {
+    const payCheck = resolveAndValidatePayment('update', payload);
+    if (!payCheck.ok) {
+      $('updateError').textContent = payCheck.error;
+      $('updateError').hidden = false;
+      return;
+    }
+    ['status', 'leasing', 'leasing2', 'leasing3', 'proses', 'statusUnit', 'statusLeasing1', 'statusLeasing2', 'statusLeasing3'].forEach(k => {
       if (Object.prototype.hasOwnProperty.call(payload, k) && payload[k]) {
         payload[k] = String(payload[k]).trim().toUpperCase();
       }
@@ -715,21 +941,23 @@
       progressUI.renderRows();
       toast('success', DEMO_MODE ? 'Progress demo diperbarui' : 'Progress berhasil diperbarui', (customer || 'SPK') + ' · ' + payload.status);
       await loadRows();
+      await loadDashboardRows();
     }
   }
 
   function bindEvents() {
+    $('tabDashboard').addEventListener('click', () => switchTab('dashboard'));
     $('tabInput').addEventListener('click', () => switchTab('input'));
     $('tabProgress').addEventListener('click', () => switchTab('progress'));
     $('tabTeam').addEventListener('click', () => switchTab('team'));
-    const tabOrder = ['input', 'progress', 'team'];
-    [$('tabInput'), $('tabProgress'), $('tabTeam')].forEach(tab => {
+    const tabOrder = ['dashboard', 'input', 'progress', 'team'];
+    [$('tabDashboard'), $('tabInput'), $('tabProgress'), $('tabTeam')].forEach(tab => {
       tab.addEventListener('keydown', event => {
         if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
         event.preventDefault();
         const idx = tabOrder.indexOf(state.tab);
         const next = event.key === 'Home'
-          ? 'input'
+          ? 'dashboard'
           : event.key === 'End'
             ? 'team'
             : event.key === 'ArrowRight'
@@ -738,6 +966,8 @@
         switchTab(next, true);
       });
     });
+    if ($('dashMonth')) $('dashMonth').addEventListener('change', () => spvDashboardUI.render());
+    if ($('dashYear')) $('dashYear').addEventListener('change', () => spvDashboardUI.render());
     teamUI.bindEvents();
 
     $('retryMaster').addEventListener('click', loadMaster);
@@ -751,6 +981,40 @@
     $('create_status').addEventListener('change', () => syncTglDoField('create'));
     $('create_sf').addEventListener('change', () => {
       if (!isSpvRestricted()) setField('create', 'sales', '');
+    });
+    // Auto-sync Area/Cabang berdasarkan profil Sales terpilih
+    $('create_sales').addEventListener('change', () => {
+      const selectedName = nameKey($('create_sales').value);
+      if (!selectedName) return;
+      const found = (state.salesList || []).find(s => nameKey(s.nama) === selectedName);
+      if (found && found.area) {
+        setField('create', 'cabang', found.area);
+      }
+    });
+
+    // Dynamic Payment & Leasing OTHER listeners (Input SPK Baru & Update Progress)
+    ['create', 'update'].forEach(prefix => {
+      if ($(prefix + '_metodeBayar')) {
+        $(prefix + '_metodeBayar').addEventListener('change', () => syncPaymentUI(prefix, 'metodeBayar'));
+      }
+      if ($(prefix + '_leasing')) {
+        $(prefix + '_leasing').addEventListener('change', () => syncPaymentUI(prefix, 'leasing'));
+      }
+      if ($(prefix + '_leasing2')) {
+        $(prefix + '_leasing2').addEventListener('change', () => syncPaymentUI(prefix, 'leasing2'));
+      }
+      if ($(prefix + '_leasing3')) {
+        $(prefix + '_leasing3').addEventListener('change', () => syncPaymentUI(prefix, 'leasing3'));
+      }
+    });
+
+    // Auto-format Rupiah saat blur pada semua input nominal (membedakan kosong vs 0)
+    document.querySelectorAll('input[data-currency="true"]').forEach(inp => {
+      inp.addEventListener('blur', () => {
+        if (!inp.disabled && textValue(inp.value) !== '') {
+          inp.value = formatRupiahDisplay(inp.value);
+        }
+      });
     });
     $('update_status').addEventListener('change', () => syncTglDoField('update'));
     const progressModal = $('progressModal');
@@ -807,15 +1071,20 @@
     state.branch = user.branch || DEFAULT_BRANCH;
     const rawTeam = textValue(user.teamSf).toUpperCase();
     state.spvTeam = (user.role === 'SPV' && rawTeam && rawTeam !== 'ALL') ? rawTeam : '';
-    state.master = getDefaultSpvMaster(state.branch);
+    state.master = DEMO_MODE ? getDefaultSpvMaster(state.branch) : createEmptyMaster();
     state.salesList = [];
     state.masterReady = false;
     state.rows = [];
+    state.allTeamRows = [];
     state.loadedMonth = null;
     state.demoRows = null;
     syncBranchHeader();
     resetCreateForm();
-    fillSelect($('filterMonth'), optionsFor('bulan'), { noBlank: true, selected: currentMonth() });
+    if (DEMO_MODE) {
+      fillSelect($('filterMonth'), optionsFor('bulan'), { noBlank: true, selected: currentMonth() });
+    }
+    const isEmbed = document.body.classList.contains('is-embedded');
+    switchTab(isEmbed ? 'input' : 'dashboard');
     loadMaster();
   }
 

@@ -35,6 +35,7 @@
   <script defer src="js/shared/auth.js"></script>
   <script defer src="js/shared/pwa.js"></script>
   <script defer src="js/spv/fields.js"></script>
+  <script defer src="js/spv/dashboard-ui.js"></script>
   <script defer src="js/spv/progress-ui.js"></script>
   <script defer src="js/spv/team-ui.js"></script>
   <script defer src="js/spv/main.js"></script>
@@ -55,7 +56,11 @@
       </div>
       <div id="headerControls" class="header-controls" hidden>
         <nav class="tab-list" aria-label="Navigasi portal" role="tablist">
-          <button type="button" id="tabInput" class="tab-button" role="tab" aria-selected="true" aria-controls="panelInput" tabindex="0">
+          <button type="button" id="tabDashboard" class="tab-button" role="tab" aria-selected="true" aria-controls="panelDashboard" tabindex="0">
+            <i data-lucide="layout-dashboard" aria-hidden="true"></i>
+            <span>Dashboard Tim</span>
+          </button>
+          <button type="button" id="tabInput" class="tab-button" role="tab" aria-selected="false" aria-controls="panelInput" tabindex="-1">
             <i data-lucide="file-plus-2" aria-hidden="true"></i>
             <span>Input SPK Baru</span>
           </button>
@@ -109,7 +114,94 @@
       <button type="button" id="retryMaster" class="btn-link" hidden>Muat ulang</button>
     </div>
 
-    <section id="panelInput" role="tabpanel" aria-labelledby="tabInput">
+    <section id="panelDashboard" role="tabpanel" aria-labelledby="tabDashboard">
+      <div class="page-head">
+        <div>
+          <h2 class="page-title">Dashboard Performa Tim</h2>
+          <p id="spvDashSummary" class="page-description">Ringkasan SPK Resmi, DO, Outstanding, dan MSCP ACC tim Anda.</p>
+        </div>
+        <div class="spv-dash-period">
+          <label for="dashMonth" class="sr-only">Bulan</label>
+          <select id="dashMonth" class="field-control"></select>
+          <label for="dashYear" class="sr-only">Tahun</label>
+          <select id="dashYear" class="field-control"></select>
+        </div>
+      </div>
+
+      <div class="spv-kpi-grid" aria-label="Ringkasan KPI Tim">
+        <article class="card spv-kpi-card">
+          <span class="spv-kpi-label">SPK Resmi</span>
+          <strong id="spvKpiSpk" class="spv-kpi-val">—</strong>
+          <span id="spvKpiSpkSub" class="spv-kpi-sub">VALID + APPROVE + DO</span>
+        </article>
+        <article class="card spv-kpi-card">
+          <span class="spv-kpi-label">Realisasi DO</span>
+          <strong id="spvKpiDo" class="spv-kpi-val">—</strong>
+          <span id="spvKpiDoSub" class="spv-kpi-sub">—</span>
+        </article>
+        <article class="card spv-kpi-card">
+          <span class="spv-kpi-label">Outstanding Aktif</span>
+          <strong id="spvKpiOs" class="spv-kpi-val">—</strong>
+          <span id="spvKpiOsSub" class="spv-kpi-sub">Termasuk carry-over</span>
+        </article>
+        <article class="card spv-kpi-card">
+          <span class="spv-kpi-label">MSCP ACC Tim</span>
+          <strong id="spvKpiMscp" class="spv-kpi-val">—</strong>
+          <span id="spvKpiMscpSub" class="spv-kpi-sub">DO ACC / DO Kredit</span>
+        </article>
+      </div>
+
+      <div class="spv-dash-grid">
+        <section class="card table-wrap">
+          <div class="card-head" style="justify-content:space-between;">
+            <div style="display:flex;align-items:center;gap:8px;">
+              <span class="section-mark"><i data-lucide="users" aria-hidden="true"></i></span>
+              <h3 class="card-title">Performa Anggota Tim</h3>
+            </div>
+            <button type="button" id="spvDashGoTeamBtn" class="btn-link">Kelola Tim &rarr;</button>
+          </div>
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">Sales</th>
+                <th scope="col" class="th-right">SPK</th>
+                <th scope="col" class="th-right">DO</th>
+                <th scope="col" class="th-right">O/S</th>
+                <th scope="col" class="th-right">Konv.</th>
+              </tr>
+            </thead>
+            <tbody id="spvDashMembersBody"></tbody>
+          </table>
+        </section>
+
+        <section class="card table-wrap">
+          <div class="card-head" style="justify-content:space-between;">
+            <div style="display:flex;align-items:center;gap:8px;">
+              <span class="section-mark"><i data-lucide="clock-alert" aria-hidden="true"></i></span>
+              <h3 class="card-title">Prioritas Follow-Up &amp; Aging</h3>
+            </div>
+            <button type="button" id="spvDashGoProgressBtn" class="btn-link">Semua Progress &rarr;</button>
+          </div>
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">Customer</th>
+                <th scope="col">Unit / Leasing</th>
+                <th scope="col">Status</th>
+                <th scope="col" class="th-right">Aging</th>
+                <th scope="col" class="th-right">Aksi</th>
+              </tr>
+            </thead>
+            <tbody id="spvDashPriorityBody"></tbody>
+          </table>
+          <div class="card-body" style="padding-top:10px;padding-bottom:12px;border-top:1px solid var(--border);font-size:12px;color:var(--muted);">
+            <strong style="color:var(--text);">Komposisi DO Tim:</strong> <span id="spvDashLeasingSummary">—</span>
+          </div>
+        </section>
+      </div>
+    </section>
+
+    <section id="panelInput" role="tabpanel" aria-labelledby="tabInput" hidden>
       <div class="page-head">
         <div>
           <h2 class="page-title">Input SPK Baru</h2>

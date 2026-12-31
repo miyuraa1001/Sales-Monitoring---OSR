@@ -263,10 +263,59 @@
       refreshIcons();
     }
 
+    function renderOtherLeasingReview() {
+      const card = $('otherLeasingReviewCard');
+      const listEl = $('otherLeasingReviewList');
+      if (!card || !listEl || !state.masterReady || !state.draftDropdowns) return;
+
+      const known = new Set((state.draftDropdowns.leasing || []).map(v => nameKey(v)));
+      const ignore = new Set(['', 'other', 'cash', 'tunai', 'n/a', 'na', 'none', 'null', 'pending']);
+      const foundCounts = new Map();
+
+      (state.rows || []).forEach(r => {
+        ['leasing', 'leasing2', 'leasing3'].forEach(k => {
+          const val = upper(r && r[k]);
+          const key = nameKey(val);
+          if (!val || ignore.has(key) || known.has(key)) return;
+          foundCounts.set(val, (foundCounts.get(val) || 0) + 1);
+        });
+      });
+
+      const candidates = [...foundCounts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'id'));
+      card.hidden = candidates.length === 0;
+      if (!candidates.length) {
+        listEl.replaceChildren();
+        return;
+      }
+
+      listEl.replaceChildren(...candidates.map(([name, count]) => {
+        const tag = node('div', 'tag');
+        tag.append(node('span', '', name + ' (' + fmt(count) + ' SPK)'));
+        const approveBtn = node('button', 'btn-link');
+        approveBtn.type = 'button';
+        approveBtn.style.marginLeft = '6px';
+        approveBtn.style.fontSize = '11.5px';
+        approveBtn.textContent = '+ Setujui';
+        approveBtn.disabled = state.saving;
+        approveBtn.addEventListener('click', () => {
+          if (!state.draftDropdowns.leasing.some(v => nameKey(v) === nameKey(name))) {
+            state.draftDropdowns.leasing.push(name);
+            markDirty();
+            renderDropdownCards();
+            renderOtherLeasingReview();
+            toast('success', 'Leasing ditambahkan ke draft', name + ' · Klik Simpan Semua Perubahan untuk menerapkan.');
+          }
+        });
+        tag.append(approveBtn);
+        return tag;
+      }));
+    }
+
     function renderMaster() {
       updateMasterControls();
       renderSalesEditor();
       renderDropdownCards();
+      renderOtherLeasingReview();
     }
 
     function openSalesModal() {

@@ -343,13 +343,14 @@
   }
 
   function classifyLeasing(row) {
+    const metode = upper(readValue(row, 'metodeBayar', 'METODE_BAYAR'));
     const raw = upper(leasingOf(row));
     const code = canonical(raw);
+    if (metode === 'CASH' || ['CASH', 'TUNAI', 'CASHTUNAI', 'TUNAICASH', 'CASHBUY', 'PEMBAYARANTUNAI'].includes(code)) {
+      return 'cash';
+    }
     if (!code || ['NA', 'NONE', 'BELUMDITENTUKAN', 'TIDAKTERISI', 'BELUMADA', 'PENDING', 'PILIHLEASING', 'NULL'].includes(code)) {
       return 'unknown';
-    }
-    if (['CASH', 'TUNAI', 'CASHTUNAI', 'TUNAICASH', 'CASHBUY', 'PEMBAYARANTUNAI'].includes(code)) {
-      return 'cash';
     }
     if (
       code === 'ACC' ||

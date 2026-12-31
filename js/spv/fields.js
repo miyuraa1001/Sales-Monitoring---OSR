@@ -24,15 +24,29 @@
     { name: 'pekerjaan', label: 'Pekerjaan', placeholder: 'Pekerjaan customer' }
   ];
 
+  const PAYMENT_METHODS = ['KREDIT', 'CASH'];
+  const LEASING_STATUSES = ['PROSES', 'APPROVE', 'REJECT', 'BATAL'];
+
   const PAYMENT_FIELDS = [
-    { name: 'tandaJadi', label: 'Tanda jadi (Rp)', placeholder: '0', inputmode: 'decimal' },
-    { name: 'leasing', label: 'Leasing', type: 'select', master: 'leasing' },
-    { name: 'inAcc', label: 'In ACC', placeholder: 'Informasi In ACC' },
-    { name: 'leasing2', label: 'Leasing 2', placeholder: 'Leasing alternatif' },
-    { name: 'leasing3', label: 'Leasing 3', placeholder: 'Leasing alternatif' },
-    { name: 'dp', label: 'DP (Rp)', placeholder: '0', inputmode: 'decimal' },
-    { name: 'dpDisetujui', label: 'DP disetujui (Rp)', placeholder: '0', inputmode: 'decimal' },
+    { name: 'metodeBayar', label: 'Metode pembayaran', type: 'select', master: 'metodeBayar', noBlank: true },
+    { name: 'tandaJadi', label: 'Tanda jadi (Rp)', placeholder: 'Contoh: 5.000.000', inputmode: 'numeric', currency: true, help: 'Nominal aktual yang dibayarkan customer (opsional).' },
+    { name: 'leasing', label: 'Leasing 1 / Final', type: 'select', master: 'leasing' },
+    { name: 'leasingOther', label: 'Nama Leasing Lainnya (1)', placeholder: 'Tulis nama leasing aktual', hiddenByDefault: true },
+    { name: 'inAcc', label: 'In ACC', placeholder: 'Tanggal / info In ACC' },
+    { name: 'leasing2', label: 'Leasing 2 (opsional)', type: 'select', master: 'leasingAlt' },
+    { name: 'leasing2Other', label: 'Nama Leasing Lainnya (2)', placeholder: 'Tulis nama leasing alternatif 2', hiddenByDefault: true },
+    { name: 'leasing3', label: 'Leasing 3 (opsional)', type: 'select', master: 'leasingAlt' },
+    { name: 'leasing3Other', label: 'Nama Leasing Lainnya (3)', placeholder: 'Tulis nama leasing alternatif 3', hiddenByDefault: true },
+    { name: 'dp', label: 'DP (Rp)', placeholder: 'Contoh: 15.000.000', inputmode: 'numeric', currency: true },
+    { name: 'dpDisetujui', label: 'DP disetujui (Rp)', placeholder: 'Contoh: 15.000.000', inputmode: 'numeric', currency: true },
     { name: 'asuransi', label: 'Asuransi', placeholder: 'Jenis / informasi asuransi' }
+  ];
+
+  const LEASING_PROGRESS_FIELDS = [
+    { name: 'statusLeasing1', label: 'Status Leasing 1', type: 'select', master: 'leasingStatus' },
+    { name: 'statusLeasing2', label: 'Status Leasing 2', type: 'select', master: 'leasingStatus' },
+    { name: 'statusLeasing3', label: 'Status Leasing 3', type: 'select', master: 'leasingStatus' },
+    { name: 'alasanReject', label: 'Alasan reject (jika ada)', placeholder: 'Catatan penolakan leasing', wide: true }
   ];
 
   const STATUS_FIELDS = [
@@ -48,8 +62,38 @@
   ];
 
   const CREATE_FIELDS = [...CUSTOMER_FIELDS, ...PAYMENT_FIELDS, ...STATUS_FIELDS];
-  const EDIT_NAMES = ['status', 'tglDo', 'leasing', 'dpDisetujui', 'proses', 'tglApprove', 'statusUnit', 'doVia', 'planDo', 'infoTerakhir', 'keterangan'];
-  const EDIT_FIELDS = EDIT_NAMES.map(name => CREATE_FIELDS.find(field => field.name === name));
+  const ALL_FIELD_DEFS = [...CREATE_FIELDS, ...LEASING_PROGRESS_FIELDS];
+  const EDIT_NAMES = [
+    'status', 'tglDo', 'metodeBayar',
+    'leasing', 'leasingOther', 'statusLeasing1',
+    'leasing2', 'leasing2Other', 'statusLeasing2',
+    'leasing3', 'leasing3Other', 'statusLeasing3',
+    'dpDisetujui', 'alasanReject',
+    'proses', 'tglApprove', 'statusUnit', 'doVia', 'planDo', 'infoTerakhir', 'keterangan'
+  ];
+  const EDIT_FIELDS = EDIT_NAMES.map(name => ALL_FIELD_DEFS.find(field => field.name === name)).filter(Boolean);
+
+  function parseRupiah(raw) {
+    const str = textValue(raw);
+    if (!str) return '';
+    // Jika data historis non-numerik (mis. "27 JT" atau "30B, 3THN"), pertahankan hanya jika mengandung huruf
+    if (/[a-zA-Z]/.test(str) && !/^Rp\.?\s*[\d.,\s]+$/i.test(str)) return str;
+    const digits = str.replace(/[^\d]/g, '');
+    return digits === '' ? '' : String(Number(digits));
+  }
+
+  function formatRupiahDisplay(raw) {
+    const str = textValue(raw);
+    if (!str) return '';
+    if (/[a-zA-Z]/.test(str) && !/^Rp\.?\s*[\d.,\s]+$/i.test(str)) return str;
+    const digits = str.replace(/[^\d]/g, '');
+    if (digits === '') return '';
+    return 'Rp ' + Number(digits).toLocaleString('id-ID');
+  }
+
+  function normalizeLeasingName(raw) {
+    return textValue(raw).replace(/\s+/g, ' ').toUpperCase();
+  }
 
   function nowJakarta() {
     const parts = new Intl.DateTimeFormat('en-GB', {
@@ -163,6 +207,7 @@
 
   function buildField(field, prefix, optionsFor) {
     const wrap = node('div', 'field' + (field.wide ? ' field-wide' : ''));
+    if (field.hiddenByDefault) wrap.hidden = true;
     const id = prefix + '_' + field.name;
     const label = node('label', 'field-label', field.label);
     label.htmlFor = id;
@@ -191,6 +236,7 @@
     control.name = field.name;
     if (field.placeholder) control.placeholder = field.placeholder;
     if (field.inputmode) control.inputMode = field.inputmode;
+    if (field.currency) control.dataset.currency = 'true';
     if (field.required) control.required = true;
     wrap.append(label, control);
 
@@ -226,10 +272,14 @@
   App.SpvFields = {
     CUSTOMER_FIELDS,
     PAYMENT_FIELDS,
+    LEASING_PROGRESS_FIELDS,
     STATUS_FIELDS,
     CREATE_FIELDS,
+    ALL_FIELD_DEFS,
     EDIT_FIELDS,
     STATUSES,
+    PAYMENT_METHODS,
+    LEASING_STATUSES,
     nowJakarta,
     currentMonth,
     todayDDMM,
@@ -239,6 +289,9 @@
     formatDateForEdit,
     validDateSPK,
     normalizeDateSPK,
+    parseRupiah,
+    formatRupiahDisplay,
+    normalizeLeasingName,
     fieldValue,
     rowId,
     masterOptions,
