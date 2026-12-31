@@ -96,10 +96,12 @@
 
       const sales = tableCell('Sales / SF');
       const rowSf = textValue(fieldValue(row, 'sf'));
-      appendSecondaryCell(sales, fieldValue(row, 'sales'), rowSf);
-      if (typeof isSpvRestricted === 'function' && isSpvRestricted() && rowSf && typeof teamMatches === 'function' && !teamMatches(rowSf, state.spvTeam)) {
-        const hist = node('span', 'hist-team-pill', 'Tim historis: ' + rowSf);
-        sales.append(hist);
+      const isHistDiff = Boolean(typeof isSpvRestricted === 'function' && isSpvRestricted() && rowSf && typeof teamMatches === 'function' && !teamMatches(rowSf, state.spvTeam));
+      if (isHistDiff) {
+        sales.append(node('div', 'cell-primary', textValue(fieldValue(row, 'sales')) || '—'));
+        sales.append(node('span', 'hist-team-pill', 'Tim historis: ' + rowSf));
+      } else {
+        appendSecondaryCell(sales, fieldValue(row, 'sales'), rowSf);
       }
 
       const type = tableCell('Tipe');

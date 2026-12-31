@@ -229,6 +229,21 @@ body.is-embedded .main {
   gap: 10px;
   flex-wrap: nowrap;
   min-width: 0;
+  flex: 0 1 auto;
+}
+.user-chip {
+  flex: 0 0 auto;
+  max-width: 240px;
+}
+.user-chip-info {
+  min-width: 0;
+  max-width: 140px;
+}
+.user-chip-name,
+.user-chip-meta {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .tab-list {
   display: flex;
@@ -368,26 +383,36 @@ body.is-embedded .main {
 }
 
 @media (min-width: 950px) {
-  .header-inner { flex-direction: row; align-items: center; justify-content: space-between; min-height: 72px; gap: 20px; }
-  .brand-logo .brand-symbol { width: 37px; }
-  .brand-logo .brand-wordmark { width: 94px; }
-  .brand-title { font-size: 17px; }
-  .tab-button { min-height: 36px; padding-inline: 14px; }
-  .page-title { font-size: 32px; }
-  .filter-bar { grid-template-columns: minmax(130px, .75fr) minmax(244px, 1.2fr) minmax(170px, 1.35fr) auto; }
-  .filter-search, .filter-refresh { grid-column: auto; }
-  .status-option { font-size: 11px; }
+  .header-inner { flex-direction: row; align-items: center; justify-content: space-between; min-height: 66px; gap: 14px; flex-wrap: nowrap; }
+  .brand-lockup { min-width: 0; flex: 0 1 auto; }
+  .brand-logo .brand-symbol { width: 30px; }
+  .brand-logo .brand-wordmark { width: 80px; }
+  .brand-title { font-size: 15px; white-space: nowrap; }
+  .brand-subtitle { font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 240px; }
+  .tab-button { min-height: 34px; padding: 7px 10px; font-size: 12.5px; }
+  .page-title { font-size: 28px; }
+  .filter-bar { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px 12px; }
+  .filter-bar > .field { flex: 0 0 138px; min-width: 0; }
+  .filter-bar > .field.status-filter { flex: 0 1 auto; }
+  .filter-bar > .field.filter-search { flex: 1 1 190px; }
+  .filter-bar > .filter-refresh { flex: 0 0 auto; }
+  .status-option { font-size: 11px; padding: 6px 8px; }
+}
+
+@media (min-width: 950px) and (max-width: 1280px) {
+  .header-inner { flex-wrap: wrap; row-gap: 10px; padding-block: 10px; }
+  .header-controls { width: 100%; justify-content: space-between; }
 }
 
 @media (min-width: 1120px) {
-  .shell { padding-inline: 30px; }
-  .brand-logo .brand-symbol { width: 42px; }
-  .brand-logo .brand-wordmark { width: 114px; }
-  .brand-lockup { gap: 15px; }
-  .brand-title { font-size: 19px; }
-  .brand-subtitle { font-size: 12px; }
-  .page-head { margin-bottom: 20px; }
-  .page-title { font-size: 34px; }
+  .shell { padding-inline: 28px; }
+  .brand-logo .brand-symbol { width: 32px; }
+  .brand-logo .brand-wordmark { width: 86px; }
+  .brand-lockup { gap: 12px; }
+  .brand-title { font-size: 16px; }
+  .brand-subtitle { font-size: 11px; max-width: 270px; }
+  .page-head { margin-bottom: 18px; }
+  .page-title { font-size: 30px; }
   .section-stack { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 16px; }
   .section-stack > .card { height: 100%; }
   .section-stack > .card:last-child { grid-column: 1 / -1; height: auto; }
@@ -400,7 +425,7 @@ body.is-embedded .main {
   #statusFields > .field-wide { grid-column: span 3; }
   #statusFields textarea { min-height: 80px; }
   #createForm .form-footer .actions { gap: 10px; }
-  .filter-bar { padding: 16px 20px; }
+  .filter-bar { padding: 15px 18px; }
 }
 
 @media (min-width: 1280px) {
