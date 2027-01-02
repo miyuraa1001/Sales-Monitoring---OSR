@@ -87,12 +87,15 @@
       if (textValue(secondary)) cell.append(node('div', 'cell-secondary', secondary));
     }
 
-    function rowElement(row) {
+    function rowElement(row, isCarryOver = false) {
       const tr = node('tr');
       tr.setAttribute('role', 'row');
 
       const customer = tableCell('', 'customer-cell');
       appendSecondaryCell(customer, fieldValue(row, 'namaCustomer'), shortDate(fieldValue(row, 'tgl')));
+      if (isCarryOver) {
+        customer.append(node('span', 'hist-team-pill is-carryover', 'SPK Bawaan · ' + textValue(fieldValue(row, 'bulan'))));
+      }
 
       const sales = tableCell('Sales / SF');
       const rowSf = textValue(fieldValue(row, 'sf'));
@@ -156,10 +159,26 @@
         return;
       }
 
+      const scope = $('filterScope') ? $('filterScope').value : 'all';
+      const isOsScope = ['belum_do', 'bawaan', 'siap_do', 'aged'].includes(scope);
       const filter = $('filterStatus').value;
       const yearFilter = $('filterYearSpv') ? $('filterYearSpv').value : '';
+      const salesFilter = $('filterSalesSpv') ? $('filterSalesSpv').value : '';
       const teamFilter = ($('filterTeamWrap') && !$('filterTeamWrap').hidden && $('filterTeam')) ? $('filterTeam').value : '';
       const query = $('searchInput').value.trim().toLocaleLowerCase('id-ID');
+
+      const dashHelpers = App.SpvDashboard || {};
+      const selMonth = $('filterMonth') ? textValue($('filterMonth').value).toUpperCase() : '';
+      const selPeriod = dashHelpers.parsePeriodValue
+        ? dashHelpers.parsePeriodValue(selMonth + '|' + (yearFilter || new Date().getFullYear()))
+        : { month: selMonth, year: yearFilter, monthIdx: 0, yearNum: Number(yearFilter || 0) };
+
+      // Sinkronisasi Outstanding: saat filter SPK Belum DO / Bawaan / Siap DO / >14 Hari dipilih,
+      // gunakan seluruh transaksi tim (state.allTeamRows) termasuk SPK bawaan bulan lalu!
+      const sourceRows = isOsScope
+        ? (Array.isArray(state.allTeamRows) && state.allTeamRows.length ? state.allTeamRows : state.rows)
+        : state.rows;
+
       let allowedTeamSales = null;
       if (teamFilter && Array.isArray(state.salesList) && state.salesList.length) {
         allowedTeamSales = new Set(
@@ -169,13 +188,23 @@
         );
       }
 
-      const filtered = state.rows.filter(row => {
-        const matchesStatus = !filter || statusValue(fieldValue(row, 'status')) === filter;
-        if (!matchesStatus) return false;
-        if (yearFilter) {
+      const nowUtc = Date.now();
+      const filtered = sourceRows.filter(row => {
+        if (isOsScope) {
+          if (scope === 'belum_do' && dashHelpers.isActiveOutstanding && !dashHelpers.isActiveOutstanding(row, selPeriod)) return false;
+          if (scope === 'bawaan' && dashHelpers.isCarryOverRow && !dashHelpers.isCarryOverRow(row, selPeriod)) return false;
+          if (scope === 'siap_do' && (!dashHelpers.isActiveOutstanding(row, selPeriod) || !dashHelpers.isReadyToDo(row))) return false;
+          if (scope === 'aged' && dashHelpers.isAgedOutstanding && !dashHelpers.isAgedOutstanding(row, selPeriod, nowUtc)) return false;
+        } else if (yearFilter) {
           const rYear = textValue(fieldValue(row, 'tahun')) || (/(?:^|\D)(20\d{2})(?:\D|$)/.exec(textValue(fieldValue(row, 'tgl'))) || [])[1] || '';
           if (rYear !== yearFilter) return false;
         }
+
+        const matchesStatus = !filter || statusValue(fieldValue(row, 'status')) === filter;
+        if (!matchesStatus) return false;
+
+        if (salesFilter && nameKey(fieldValue(row, 'sales')) !== nameKey(salesFilter)) return false;
+
         if (teamFilter) {
           const rowSf = textValue(fieldValue(row, 'sf'));
           const sfOk = typeof teamMatches === 'function' ? teamMatches(rowSf, teamFilter) : rowSf.toUpperCase() === teamFilter.toUpperCase();
@@ -195,19 +224,24 @@
 
       $('resultCount').replaceChildren(
         node('strong', '', String(filtered.length) + ' Transaksi'),
-        document.createTextNode(' · ' + officialCount + ' SPK Resmi · ' + osCount + ' O/S · ' + cancelCount + ' CANCEL (dari ' + state.rows.length + ' total)')
+        document.createTextNode(isOsScope
+          ? (' · ' + osCount + ' SPK Belum DO (termasuk SPK bawaan)')
+          : (' · ' + officialCount + ' SPK Resmi · ' + osCount + ' Belum DO · ' + cancelCount + ' CANCEL'))
       );
 
       if (!filtered.length) {
         drawTableMessage(
-          state.rows.length ? 'Tidak ada hasil yang cocok' : 'Belum ada data SPK',
-          state.rows.length ? 'Ubah filter atau kata kunci pencarian.' : 'Pilih bulan lain atau buat SPK baru.'
+          sourceRows.length ? 'Tidak ada hasil yang cocok' : 'Belum ada data SPK',
+          sourceRows.length ? 'Ubah filter tampilan, status, atau kata kunci pencarian.' : 'Pilih bulan lain atau buat SPK baru.'
         );
         return;
       }
 
       const fragment = document.createDocumentFragment();
-      filtered.forEach(row => fragment.append(rowElement(row)));
+      filtered.forEach(row => {
+        const carry = Boolean(isOsScope && dashHelpers.isCarryOverRow && dashHelpers.isCarryOverRow(row, selPeriod));
+        fragment.append(rowElement(row, carry));
+      });
       body.replaceChildren(fragment);
       refreshIcons();
     }

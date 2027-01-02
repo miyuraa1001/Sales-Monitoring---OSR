@@ -180,6 +180,9 @@
       metaParts.push('Multi-Cabang');
     }
 
+    const avatarIcon = node('span', 'user-chip-avatar');
+    avatarIcon.append(icon('circle-user-round'));
+
     const info = node('div', 'user-chip-info');
     info.append(
       node('span', 'user-chip-name', user.nama),
@@ -190,13 +193,13 @@
     logoutBtn.type = 'button';
     logoutBtn.title = 'Keluar dari akun';
     logoutBtn.setAttribute('aria-label', 'Keluar dari akun ' + user.nama);
-    logoutBtn.append(icon('log-out'), node('span', '', 'Keluar'));
+    logoutBtn.append(icon('log-out'), node('span', 'logout-label', 'Keluar'));
     logoutBtn.addEventListener('click', () => {
       clearSession();
       if (typeof onLogout === 'function') onLogout();
     });
 
-    container.replaceChildren(info, logoutBtn);
+    container.replaceChildren(avatarIcon, info, logoutBtn);
     container.hidden = false;
     refreshIcons();
   }
