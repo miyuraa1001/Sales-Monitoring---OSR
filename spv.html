@@ -35,6 +35,7 @@
   <script defer src="js/shared/auth.js"></script>
   <script defer src="js/shared/pwa.js"></script>
   <script defer src="js/spv/fields.js"></script>
+  <script defer src="js/spv/input-wizard.js"></script>
   <script defer src="js/spv/dashboard-ui.js"></script>
   <script defer src="js/spv/progress-ui.js"></script>
   <script defer src="js/spv/team-ui.js"></script>
@@ -267,51 +268,209 @@
     </section>
 
     <section id="panelInput" role="tabpanel" aria-labelledby="tabInput" hidden>
-      <div class="page-head">
+      <div class="page-head spv-wizard-head">
         <div>
           <h2 class="page-title">Input SPK Baru</h2>
-          <p class="page-description">Lengkapi data pemesanan, pembayaran, dan rencana DO.</p>
+          <p class="page-description">Lengkapi data pemesanan kendaraan.</p>
+        </div>
+        <span id="wizardStepBadge" class="wizard-step-badge" aria-live="polite">Langkah 1 dari 3</span>
+      </div>
+
+      <!-- 3-Step Progress Stepper -->
+      <nav id="wizardStepper" class="wizard-stepper" aria-label="Tahapan input SPK">
+        <button type="button" class="wizard-step is-active" data-step="1" aria-current="step">
+          <span class="wizard-step-num" aria-hidden="true">1</span>
+          <span class="wizard-step-label">Data SPK</span>
+        </button>
+        <span class="wizard-step-line" aria-hidden="true"></span>
+        <button type="button" class="wizard-step" data-step="2" aria-current="false">
+          <span class="wizard-step-num" aria-hidden="true">2</span>
+          <span class="wizard-step-label">Pembayaran</span>
+        </button>
+        <span class="wizard-step-line" aria-hidden="true"></span>
+        <button type="button" class="wizard-step" data-step="3" aria-current="false">
+          <span class="wizard-step-num" aria-hidden="true">3</span>
+          <span class="wizard-step-label">Status &amp; Simpan</span>
+        </button>
+      </nav>
+
+      <!-- Post-Save Success State -->
+      <div id="spkSuccessState" class="card wizard-success-card" role="status" aria-live="polite" hidden>
+        <span class="wizard-success-icon"><i data-lucide="check-circle-2" aria-hidden="true"></i></span>
+        <h3 class="wizard-success-title">SPK berhasil disimpan.</h3>
+        <p id="spkSuccessDetail" class="wizard-success-desc">Transaksi telah tercatat dan dashboard tim diperbarui.</p>
+        <div class="wizard-success-actions">
+          <button type="button" id="btnInputSpkLagi" class="btn btn-primary wizard-btn-lg">
+            <i data-lucide="plus" aria-hidden="true"></i><span>Input SPK Lagi</span>
+          </button>
+          <button type="button" id="btnLihatDaftarSpk" class="btn btn-secondary wizard-btn-lg">
+            <i data-lucide="clipboard-check" aria-hidden="true"></i><span>Lihat Daftar SPK</span>
+          </button>
         </div>
       </div>
 
-      <form id="createForm" autocomplete="off">
-        <div class="section-stack">
-          <section class="card" aria-labelledby="customerHeading">
-            <div class="card-head">
-              <span class="section-mark"><i data-lucide="user-round" aria-hidden="true"></i></span>
-              <h3 id="customerHeading" class="card-title">Data Customer &amp; Unit</h3>
-            </div>
-            <div class="card-body">
-              <div id="customerFields" class="field-grid section-grid"></div>
-            </div>
-          </section>
+      <form id="createForm" class="wizard-form" autocomplete="off" novalidate>
+        <!-- Error banner for API failure / timeout -->
+        <div id="createSubmitError" class="card spv-error-card wizard-submit-error" role="alert" hidden>
+          <span class="spv-error-icon"><i data-lucide="alert-circle" aria-hidden="true"></i></span>
+          <div class="spv-error-copy">
+            <strong id="createSubmitErrorTitle" class="spv-error-title">Gagal menyimpan SPK</strong>
+            <p id="createSubmitErrorText" class="spv-error-desc">Data Anda tetap aman di form. Silakan coba lagi.</p>
+          </div>
+          <div class="wizard-error-actions">
+            <button type="button" id="createRetryBtn" class="btn btn-primary">
+              <i data-lucide="refresh-cw" aria-hidden="true"></i><span>Coba Lagi</span>
+            </button>
+            <button type="button" id="createCheckListBtn" class="btn btn-secondary" hidden>
+              <span>Cek Daftar SPK</span>
+            </button>
+          </div>
+        </div>
 
-          <section class="card" aria-labelledby="paymentHeading">
-            <div class="card-head">
-              <span class="section-mark"><i data-lucide="credit-card" aria-hidden="true"></i></span>
-              <h3 id="paymentHeading" class="card-title">Pembayaran &amp; Leasing</h3>
-            </div>
-            <div class="card-body">
-              <div id="paymentFields" class="field-grid section-grid"></div>
-            </div>
-          </section>
+        <!-- LANGKAH 1: DATA SPK -->
+        <div id="wizardStep1" class="wizard-panel" data-step-panel="1">
+          <div class="wizard-step1-grid">
+            <section class="card wizard-card" aria-labelledby="customerHeading">
+              <div class="card-head">
+                <span class="section-mark"><i data-lucide="user-round" aria-hidden="true"></i></span>
+                <h3 id="customerHeading" class="card-title">Data Customer</h3>
+              </div>
+              <div class="card-body">
+                <div id="customerInfoFields" class="wizard-field-grid"></div>
+                <input type="hidden" id="create_bulan" name="bulan" value="">
+              </div>
+            </section>
 
-          <section class="card" aria-labelledby="progressHeading">
+            <section class="card wizard-card" aria-labelledby="vehicleHeading">
+              <div class="card-head">
+                <span class="section-mark"><i data-lucide="car" aria-hidden="true"></i></span>
+                <h3 id="vehicleHeading" class="card-title">Data Kendaraan</h3>
+              </div>
+              <div class="card-body">
+                <div id="vehicleInfoFields" class="wizard-field-grid"></div>
+                <datalist id="nikYearOptions"></datalist>
+              </div>
+            </section>
+          </div>
+        </div>
+
+        <!-- LANGKAH 2: PEMBAYARAN & LEASING -->
+        <div id="wizardStep2" class="wizard-panel" data-step-panel="2" hidden>
+          <section class="card wizard-card" aria-labelledby="paymentMethodHeading">
             <div class="card-head">
-              <span class="section-mark"><i data-lucide="clipboard-list" aria-hidden="true"></i></span>
-              <h3 id="progressHeading" class="card-title">Status &amp; Rencana DO</h3>
+              <span class="section-mark"><i data-lucide="wallet" aria-hidden="true"></i></span>
+              <h3 id="paymentMethodHeading" class="card-title">Metode Pembayaran <span class="required">*</span></h3>
             </div>
             <div class="card-body">
-              <div id="statusFields" class="field-grid section-grid"></div>
+              <input type="hidden" id="create_metodeBayar" name="metodeBayar" value="KREDIT">
+              <div class="payment-method-grid" role="radiogroup" aria-labelledby="paymentMethodHeading">
+                <button type="button" id="payCardCash" class="payment-method-card" role="radio" aria-checked="false" data-pay-method="CASH">
+                  <span class="pay-card-icon"><i data-lucide="banknote" aria-hidden="true"></i></span>
+                  <span class="pay-card-copy">
+                    <strong class="pay-card-title">CASH</strong>
+                    <span class="pay-card-sub">Pembayaran tunai langsung</span>
+                  </span>
+                  <span class="pay-card-check" aria-hidden="true"><i data-lucide="check-circle-2"></i></span>
+                </button>
+                <button type="button" id="payCardKredit" class="payment-method-card is-selected" role="radio" aria-checked="true" data-pay-method="KREDIT">
+                  <span class="pay-card-icon"><i data-lucide="credit-card" aria-hidden="true"></i></span>
+                  <span class="pay-card-copy">
+                    <strong class="pay-card-title">KREDIT</strong>
+                    <span class="pay-card-sub">Pengajuan melalui leasing</span>
+                  </span>
+                  <span class="pay-card-check" aria-hidden="true"><i data-lucide="check-circle-2"></i></span>
+                </button>
+              </div>
+              <p id="create_metodeBayar_error" class="field-error" role="alert" hidden></p>
+
+              <!-- Tanda Jadi (selalu tampil untuk CASH maupun KREDIT) -->
+              <div id="paymentCommonFields" class="wizard-field-grid wizard-mt-16"></div>
+
+              <!-- Info khusus CASH -->
+              <div id="cashModeNotice" class="wizard-info-box" hidden>
+                <i data-lucide="info" aria-hidden="true"></i>
+                <div>
+                  <strong>Pembayaran CASH aktif.</strong>
+                  <span>Leasing otomatis dicatat sebagai <b>CASH</b>. Kolom pengajuan kredit (DP, In ACC, Leasing alternatif) tidak perlu diisi dan tidak dikirim sebagai data kredit.</span>
+                </div>
+              </div>
+
+              <!-- Form khusus KREDIT -->
+              <div id="creditFieldsWrap" class="wizard-credit-wrap">
+                <div id="creditPrimaryFields" class="wizard-field-grid"></div>
+
+                <!-- Leasing Alternatif (Leasing 2 & Leasing 3 progresif) -->
+                <div class="alt-leasing-section">
+                  <div id="altLeasing2Block" class="alt-leasing-block" hidden>
+                    <div class="alt-leasing-head">
+                      <span class="alt-leasing-title">Leasing Alternatif 2</span>
+                      <button type="button" id="removeAltLeasing2" class="btn-link alt-remove-btn">Hapus</button>
+                    </div>
+                    <div id="creditAlt2Fields" class="wizard-field-grid"></div>
+                  </div>
+                  <div id="altLeasing3Block" class="alt-leasing-block" hidden>
+                    <div class="alt-leasing-head">
+                      <span class="alt-leasing-title">Leasing Alternatif 3</span>
+                      <button type="button" id="removeAltLeasing3" class="btn-link alt-remove-btn">Hapus</button>
+                    </div>
+                    <div id="creditAlt3Fields" class="wizard-field-grid"></div>
+                  </div>
+                  <button type="button" id="addAltLeasingBtn" class="btn btn-secondary alt-add-btn">
+                    <i data-lucide="plus" aria-hidden="true"></i>
+                    <span>Tambah Leasing Alternatif</span>
+                  </button>
+                </div>
+              </div>
             </div>
           </section>
         </div>
 
-        <div class="form-footer">
-          <p class="field-help"><span class="required">*</span> Wajib diisi.</p>
-          <div class="actions">
-            <button id="resetForm" type="button" class="btn btn-secondary">Reset Form</button>
-            <button id="submitCreate" type="submit" class="btn btn-primary" disabled>
+        <!-- LANGKAH 3: STATUS & SIMPAN -->
+        <div id="wizardStep3" class="wizard-panel" data-step-panel="3" hidden>
+          <div class="wizard-step3-stack">
+            <section class="card wizard-card" aria-labelledby="progressHeading">
+              <div class="card-head">
+                <span class="section-mark"><i data-lucide="clipboard-list" aria-hidden="true"></i></span>
+                <h3 id="progressHeading" class="card-title">Status &amp; Rencana DO</h3>
+              </div>
+              <div class="card-body">
+                <div id="statusCoreFields" class="wizard-field-grid"></div>
+              </div>
+            </section>
+
+            <section class="card wizard-card" aria-labelledby="notesHeading">
+              <div class="card-head">
+                <span class="section-mark"><i data-lucide="message-square-text" aria-hidden="true"></i></span>
+                <h3 id="notesHeading" class="card-title">Catatan Transaksi</h3>
+              </div>
+              <div class="card-body">
+                <div id="statusNotesFields" class="wizard-field-grid"></div>
+              </div>
+            </section>
+
+            <!-- Ringkasan Sebelum Simpan -->
+            <section class="card wizard-card wizard-review-card" aria-labelledby="reviewHeading">
+              <div class="card-head">
+                <span class="section-mark"><i data-lucide="check-square" aria-hidden="true"></i></span>
+                <h3 id="reviewHeading" class="card-title">Periksa Data SPK</h3>
+              </div>
+              <div id="wizardReviewBody" class="card-body wizard-review-body"></div>
+            </section>
+          </div>
+        </div>
+
+        <!-- Sticky Wizard Action Bar -->
+        <div id="wizardActionBar" class="form-footer wizard-action-bar">
+          <button id="wizardBackBtn" type="button" class="btn btn-secondary wizard-btn-lg">
+            <i data-lucide="arrow-left" aria-hidden="true"></i>
+            <span id="wizardBackLabel">Kembali ke Beranda</span>
+          </button>
+          <div class="wizard-action-right">
+            <button id="wizardNextBtn" type="button" class="btn btn-primary wizard-btn-lg">
+              <span id="wizardNextLabel">Lanjut ke Pembayaran</span>
+              <i data-lucide="arrow-right" aria-hidden="true"></i>
+            </button>
+            <button id="submitCreate" type="submit" class="btn btn-primary wizard-btn-lg" hidden disabled>
               <i data-lucide="save" aria-hidden="true"></i>
               <span>Simpan SPK</span>
             </button>
@@ -547,6 +706,24 @@
       </button>
     </div>
     <div id="salesSumBody" class="sales-sum-body"></div>
+  </dialog>
+
+  <dialog id="leaveFormModal" class="sales-summary-dialog" aria-labelledby="leaveModalTitle">
+    <div class="sales-sum-head">
+      <div class="min-w-0">
+        <h2 id="leaveModalTitle" class="sales-sum-title">Tinggalkan Form Input SPK?</h2>
+        <p class="sales-sum-meta">Data yang sudah Anda isi belum disimpan ke database.</p>
+      </div>
+      <button type="button" id="closeLeaveModal" class="icon-button" aria-label="Tutup dialog">
+        <i data-lucide="x" aria-hidden="true"></i>
+      </button>
+    </div>
+    <div class="sales-sum-body">
+      <div class="wizard-leave-actions">
+        <button type="button" id="stayOnFormBtn" class="btn btn-secondary wizard-btn-lg">Tetap di Form</button>
+        <button type="button" id="confirmLeaveFormBtn" class="btn btn-primary wizard-btn-lg">Ya, Tinggalkan</button>
+      </div>
+    </div>
   </dialog>
 
   <nav id="mobileBottomNav" class="mobile-bottom-nav" aria-label="Navigasi utama mobile" hidden>

@@ -436,5 +436,97 @@ test('16. Regression Audit TEAM MUNASIR Jan 2027 (Sintetis): 15 Belum DO, 4 Siap
   assert.strictEqual(dec.totals.spk, 14); // 13 VALID/APPROVE + 1 DO (2 PENDING & 1 CANCEL dikecualikan)
 });
 
+const wizard = require('../js/spv/input-wizard.js');
+
+test('17. Multi-Step Input SPK: Validasi Langkah 1-3, CASH/KREDIT, OTHER, Leasing 2/3 & Tanggal DO', () => {
+  // Step 1: sales & customer wajib, tanggal lintas tahun valid, NIK 4 digit
+  const s1Bad = wizard.validateStepData(1, { sales: '', namaCustomer: '', tgl: '', nik: '26' });
+  assert.strictEqual(s1Bad.ok, false);
+  assert.ok(s1Bad.errors.sales && s1Bad.errors.namaCustomer && s1Bad.errors.tgl && s1Bad.errors.nik);
+
+  const s1Ok = wizard.validateStepData(1, { sales: 'Andre', namaCustomer: 'Budi Santoso', tgl: '2026-12-31', nik: '2026' });
+  assert.strictEqual(s1Ok.ok, true);
+  assert.strictEqual(wizard.isValidDateString('2027-01-02'), true);
+
+  // Step 2: KREDIT OTHER wajib isi nama aktual, cegah duplikasi & larang CASH di Leasing 2/3
+  const s2OtherEmpty = wizard.validateStepData(2, { metodeBayar: 'KREDIT', leasing: 'OTHER', leasingOther: '' });
+  assert.strictEqual(s2OtherEmpty.ok, false);
+  assert.ok(s2OtherEmpty.errors.leasingOther);
+
+  const s2Dup = wizard.validateStepData(2, { metodeBayar: 'KREDIT', leasing: 'ACC', leasing2: 'ACC' });
+  assert.strictEqual(s2Dup.ok, false);
+  assert.ok(s2Dup.errors.leasing2);
+
+  const s2CashAlt = wizard.validateStepData(2, { metodeBayar: 'KREDIT', leasing: 'ACC', leasing2: 'CASH' });
+  assert.strictEqual(s2CashAlt.ok, false);
+  assert.ok(s2CashAlt.errors.leasing2);
+
+  const s2ValidAlt = wizard.validateStepData(2, {
+    metodeBayar: 'KREDIT',
+    leasing: 'ACC',
+    leasing2: 'OTHER',
+    leasing2Other: '  clipan finance ',
+    leasing3: 'BCA'
+  });
+  assert.strictEqual(s2ValidAlt.ok, true);
+
+  // Step 3: DO wajib Tanggal DO eksplisit; non-DO boleh tanpa Tanggal DO
+  const s3DoMissing = wizard.validateStepData(3, { status: 'DO', tglDo: '' });
+  assert.strictEqual(s3DoMissing.ok, false);
+  assert.ok(s3DoMissing.errors.tglDo);
+
+  const s3DoOk = wizard.validateStepData(3, { status: 'DO', tglDo: '2027-01-02' });
+  assert.strictEqual(s3DoOk.ok, true);
+
+  const s3PendingOk = wizard.validateStepData(3, { status: 'PENDING', tglDo: '' });
+  assert.strictEqual(s3PendingOk.ok, true);
+});
+
+test('18. Multi-Step Input SPK: Format Rupiah, Serialisasi CASH vs KREDIT & Isolasi Tim SPV', () => {
+  assert.strictEqual(wizard.formatRupiah('15000000'), 'Rp15.000.000');
+  assert.strictEqual(wizard.formatRupiah(''), '');
+  assert.strictEqual(wizard.stripRupiah('Rp15.000.000'), '15000000');
+  assert.strictEqual(wizard.stripRupiah('Rp 0'), '0');
+
+  // CASH: bersihkan field kredit lama, pertahankan tandaJadi aktual, kunci SF tim SPV
+  const cashPayload = wizard.serializeWizardPayload({
+    sf: 'TEAM LAIN',
+    metodeBayar: 'CASH',
+    tandaJadi: 'Rp5.000.000',
+    leasing: 'ACC',
+    inAcc: '02/01',
+    leasing2: 'BCA',
+    leasing3: 'ADIRA',
+    dp: 'Rp20.000.000',
+    dpDisetujui: 'Rp20.000.000'
+  }, { lockedTeamSf: 'TEAM MUNASIR' });
+  assert.strictEqual(cashPayload.sf, 'TEAM MUNASIR');
+  assert.strictEqual(cashPayload.metodeBayar, 'CASH');
+  assert.strictEqual(cashPayload.leasing, 'CASH');
+  assert.strictEqual(cashPayload.tandaJadi, '5000000');
+  assert.strictEqual(cashPayload.dp, '');
+  assert.strictEqual(cashPayload.dpDisetujui, '');
+  assert.strictEqual(cashPayload.inAcc, '');
+  assert.strictEqual(cashPayload.leasing2, '');
+  assert.strictEqual(cashPayload.leasing3, '');
+
+  // KREDIT: resolve OTHER & strip Rupiah formatting
+  const kreditPayload = wizard.serializeWizardPayload({
+    sf: 'TEAM MUNASIR',
+    metodeBayar: 'KREDIT',
+    tandaJadi: 'Rp3.500.000',
+    leasing: 'OTHER',
+    leasingOther: '  clipan   finance ',
+    leasing2: 'BCA',
+    dp: 'Rp15.000.000',
+    dpDisetujui: ''
+  }, { lockedTeamSf: 'TEAM MUNASIR' });
+  assert.strictEqual(kreditPayload.leasing, 'CLIPAN FINANCE');
+  assert.strictEqual(kreditPayload.leasing2, 'BCA');
+  assert.strictEqual(kreditPayload.tandaJadi, '3500000');
+  assert.strictEqual(kreditPayload.dp, '15000000');
+  assert.strictEqual(kreditPayload.dpDisetujui, '');
+});
+
 console.log('\nHasil: ' + passed + ' PASS, ' + failed + ' FAIL\n');
 if (failed > 0) process.exit(1);

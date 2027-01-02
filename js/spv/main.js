@@ -48,6 +48,7 @@
     currentMonth,
     todayDDMM,
     todayDDMMYYYY,
+    derivePeriodFromDate,
     statusValue,
     validDateSPK,
     normalizeDateSPK,
@@ -301,9 +302,7 @@
   }
 
   function renderFields() {
-    CUSTOMER_FIELDS.forEach(field => $('customerFields').append(buildField(field, 'create', optionsFor)));
-    PAYMENT_FIELDS.forEach(field => $('paymentFields').append(buildField(field, 'create', optionsFor)));
-    STATUS_FIELDS.forEach(field => $('statusFields').append(buildField(field, 'create', optionsFor)));
+    inputWizard.renderFields();
     EDIT_FIELDS.forEach(field => $('updateFields').append(buildField(field, 'update', optionsFor)));
   }
 
@@ -371,18 +370,7 @@
   }
 
   function resetCreateForm() {
-    CREATE_FIELDS.forEach(field => setField('create', field.name, ''));
-    setField('create', 'tgl', todayDDMM());
-    setField('create', 'bulan', preferredMonth());
-    setField('create', 'cabang', preferredBranch());
-    setField('create', 'nik', '2026');
-    setField('create', 'metodeBayar', 'KREDIT');
-    setField('create', 'status', 'PENDING');
-    syncTglDoField('create');
-    syncPaymentUI('create');
-    lockSpvSfControl();
-    $('create_namaCustomer').setCustomValidity('');
-    $('create_tgl').setCustomValidity('');
+    inputWizard.reset();
   }
 
   function setConnection(kind, title, message, retry = false) {
@@ -595,6 +583,15 @@
     saveDemoTeamSales
   });
 
+  const inputWizard = App.SpvInputWizard.create(state, {
+    isSpvRestricted,
+    optionsFor,
+    setField,
+    preferredBranch,
+    lockSpvSfControl,
+    switchTab: (tab, focusTab = false, force = false) => switchTab(tab, focusTab, force)
+  });
+
   function applyMaster(master, salesList, firstLoad = false) {
     if (!master || typeof master !== 'object') throw new Error('Data master tidak ditemukan pada respons server.');
     Object.keys(DEFAULT_SPV_MASTER).forEach(key => {
@@ -623,6 +620,7 @@
     CREATE_FIELDS.forEach(field => {
       if (field.type === 'select') {
         const control = $('create_' + field.name);
+        if (!control) return;
         const current = firstLoad && field.name === 'cabang' ? preferredBranch() : control.value;
         setField('create', field.name, current);
       }
@@ -691,11 +689,11 @@
       }
     }
     if (firstLoad) {
-      setField('create', 'bulan', preferredMonth());
-      setField('create', 'metodeBayar', 'KREDIT');
+      inputWizard.syncPeriodFromTgl();
+      inputWizard.syncPaymentCards('KREDIT', false);
       setField('create', 'status', 'PENDING');
+      inputWizard.syncStatusConditionals(false);
     }
-    syncPaymentUI('create');
     lockSpvSfControl();
   }
 
@@ -828,9 +826,13 @@
      Tab Navigation & Form Handlers
      ======================================================================== */
 
-  function switchTab(tab, focusTab = false) {
+  function switchTab(tab, focusTab = false, force = false) {
     const validTabs = ['dashboard', 'input', 'progress', 'team'];
     if (!validTabs.includes(tab)) return;
+    if (!force && state.tab === 'input' && tab !== 'input') {
+      inputWizard.confirmLeaveIfDirty(() => switchTab(tab, focusTab, true));
+      return;
+    }
     state.tab = tab;
     const map = {
       dashboard: { btn: 'tabDashboard', panel: 'panelDashboard' },
@@ -870,37 +872,39 @@
     event.preventDefault();
     if (state.creating || !state.masterReady) return;
 
-    const payload = payloadFromForm($('createForm'), CREATE_FIELDS);
-    if (!payload.namaCustomer) {
-      $('create_namaCustomer').setCustomValidity('Nama customer wajib diisi.');
-      $('create_namaCustomer').reportValidity();
-      return;
-    }
-    if (!validDateSPK(payload.tgl)) {
-      $('create_tgl').setCustomValidity('Gunakan tanggal yang valid dalam format dd/mm atau dd/mm/yyyy.');
-      $('create_tgl').reportValidity();
-      return;
-    }
-    if (!payload.bulan || !STATUSES.includes(payload.status)) {
-      toast('error', 'Data belum lengkap', 'Pilih bulan dan status SPK yang valid.');
-      return;
-    }
+    if (!inputWizard.validateAllSteps()) return;
 
+    const payload = inputWizard.collectFormData();
+    const derived = derivePeriodFromDate(payload.tgl);
+    if (!derived) {
+      toast('error', 'Tanggal SPK tidak valid', 'Pilih tanggal SPK yang benar.');
+      return;
+    }
     payload.tgl = normalizeDateSPK(payload.tgl);
+    payload.bulan = derived.bulan;
+    payload.tahun = derived.tahun;
+
     const payCheck = resolveAndValidatePayment('create', payload);
     if (!payCheck.ok) {
       toast('error', 'Data pembayaran belum valid', payCheck.error);
+      inputWizard.goToStep(2, true);
       return;
     }
+
+    if (payload.tglApprove) {
+      payload.tglApprove = normalizeDateSPK(payload.tglApprove);
+    }
     if (payload.status === 'DO') {
-      if (payload.tglDo && !validDateSPK(payload.tglDo)) {
-        toast('error', 'Format Tanggal DO tidak valid', 'Gunakan format dd/mm/yyyy.');
+      if (!payload.tglDo || !validDateSPK(payload.tglDo)) {
+        toast('error', 'Tanggal DO belum valid', 'Isi tanggal realisasi DO yang sebenarnya.');
+        inputWizard.goToStep(3, true);
         return;
       }
-      payload.tglDo = payload.tglDo ? normalizeDateSPK(payload.tglDo) : todayDDMMYYYY();
+      payload.tglDo = normalizeDateSPK(payload.tglDo);
     } else {
       payload.tglDo = '';
     }
+
     if (isSpvRestricted()) {
       payload.sf = state.spvTeam;
     }
@@ -910,12 +914,12 @@
         payload[k] = String(payload[k]).trim().toUpperCase();
       }
     });
-    const yearMatch = /(?:^|\D)(20\d{2})(?:\D|$)/.exec(payload.tgl);
-    payload.tahun = yearMatch ? Number(yearMatch[1]) : Number(nowJakarta().year);
+
+    if ($('createSubmitError')) $('createSubmitError').hidden = true;
     state.creating = true;
     disableFields('create', CREATE_FIELDS, true);
-    $('resetForm').disabled = true;
-    setButtonLoading($('submitCreate'), true, 'Simpan SPK', 'Menyimpan…', 'save');
+    if ($('wizardBackBtn')) $('wizardBackBtn').disabled = true;
+    setButtonLoading($('submitCreate'), true, 'Simpan SPK', 'Menyimpan SPK…', 'save');
 
     let createOk = false;
     try {
@@ -925,7 +929,6 @@
         const targetOrigin = (global.location && global.location.origin && global.location.origin !== 'null') ? global.location.origin : '*';
         try { global.parent.postMessage({ type: 'SPK_MUTATED' }, targetOrigin); } catch (_) {}
       }
-      resetCreateForm();
       $('filterMonth').value = payload.bulan;
       $('filterStatus').value = '';
       $('searchInput').value = '';
@@ -935,17 +938,18 @@
         DEMO_MODE ? 'SPK demo tersimpan' : 'SPK berhasil disimpan',
         payload.namaCustomer + ' · ' + payload.bulan + (DEMO_MODE ? ' · Data lokal' : '')
       );
-      if (state.tab === 'progress') await loadRows();
+      inputWizard.showSuccessState(payload);
       await loadDashboardRows(true);
       teamUI.renderTeam();
     } catch (error) {
+      inputWizard.showSubmitError(error);
       toast('error', 'SPK gagal disimpan', error.message);
     } finally {
       state.creating = false;
       disableFields('create', CREATE_FIELDS, false);
       lockSpvSfControl();
-      $('resetForm').disabled = false;
-      setButtonLoading($('submitCreate'), false, 'Simpan SPK', 'Menyimpan…', 'save');
+      if ($('wizardBackBtn')) $('wizardBackBtn').disabled = false;
+      setButtonLoading($('submitCreate'), false, 'Simpan SPK', 'Menyimpan SPK…', 'save');
       if (createOk) flashButtonSuccess($('submitCreate'), 'Tersimpan', 'Simpan SPK', 'save');
       $('submitCreate').disabled = !state.masterReady;
     }
@@ -1066,28 +1070,10 @@
 
     $('retryMaster').addEventListener('click', loadMaster);
     $('createForm').addEventListener('submit', handleCreate);
-    $('resetForm').addEventListener('click', () => {
-      resetCreateForm();
-      toast('info', 'Form direset', 'Data yang belum disimpan telah dikosongkan.');
-    });
-    $('create_namaCustomer').addEventListener('input', event => event.target.setCustomValidity(''));
-    $('create_tgl').addEventListener('input', event => event.target.setCustomValidity(''));
-    $('create_status').addEventListener('change', () => syncTglDoField('create'));
-    $('create_sf').addEventListener('change', () => {
-      if (!isSpvRestricted()) setField('create', 'sales', '');
-    });
-    // Auto-sync Area/Cabang berdasarkan profil Sales terpilih
-    $('create_sales').addEventListener('change', () => {
-      const selectedName = nameKey($('create_sales').value);
-      if (!selectedName) return;
-      const found = (state.salesList || []).find(s => nameKey(s.nama) === selectedName);
-      if (found && found.area) {
-        setField('create', 'cabang', found.area);
-      }
-    });
+    inputWizard.bindEvents();
 
-    // Dynamic Payment & Leasing OTHER listeners (Input SPK Baru & Update Progress)
-    ['create', 'update'].forEach(prefix => {
+    // Dynamic Payment & Leasing OTHER listeners (Update Progress modal)
+    ['update'].forEach(prefix => {
       if ($(prefix + '_metodeBayar')) {
         $(prefix + '_metodeBayar').addEventListener('change', () => syncPaymentUI(prefix, 'metodeBayar'));
       }
@@ -1102,8 +1088,8 @@
       }
     });
 
-    // Auto-format Rupiah saat blur pada semua input nominal (membedakan kosong vs 0)
-    document.querySelectorAll('input[data-currency="true"]').forEach(inp => {
+    // Auto-format Rupiah saat blur pada input nominal Update Progress
+    document.querySelectorAll('#updateForm input[data-currency="true"]').forEach(inp => {
       inp.addEventListener('blur', () => {
         if (!inp.disabled && textValue(inp.value) !== '') {
           inp.value = formatRupiahDisplay(inp.value);
