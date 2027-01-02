@@ -353,5 +353,29 @@ test('14. Dynamic Payment (CASH/KREDIT), Leasing Final berbeda dari Leasing 1, O
   assert.strictEqual(resD664.pricing.mscp, 100);
 });
 
+test('15. SPV Beranda & Update SPK Sync: READY STOCK alias, Carry-over Januari 2027 & Aging > 14 hari', () => {
+  // Simulasi kasus audit: Januari 2027 belum ada SPK baru (0 SPK Resmi, 0 DO),
+  // tetapi ada carry-over Desember 2026 (READY STOCK + APPROVE -> Siap DO, dan aging > 14 hari)
+  const janRows = [
+    { idSpk: 'J1', namaCustomer: 'Cust Ready', sales: 'Andi', sf: 'TEAM BM', area: 'A.YANI', status: 'APPROVE', proses: 'APPROVE', statusUnit: 'READY STOCK', leasing: 'ACC', tgl: '10/12/2026', bulan: 'DESEMBER', tahun: '2026' },
+    { idSpk: 'J2', namaCustomer: 'Cust Valid Ready', sales: 'Andi', sf: 'TEAM BM', area: 'A.YANI', status: 'VALID', proses: 'APPROVE', statusUnit: 'READY', leasing: 'ADIRA', tgl: '12/12/2026', bulan: 'DESEMBER', tahun: '2026' },
+    { idSpk: 'J3', namaCustomer: 'Cust Pending', sales: 'Dimas', sf: 'TEAM MUNASIR', area: 'NATAR', status: 'PENDING', proses: 'SURVEY', statusUnit: 'INDEN', leasing: 'ACC', tgl: '28/12/2026', bulan: 'DESEMBER', tahun: '2026' }
+  ];
+  const resJan = analytics.calculateDashboard(
+    janRows,
+    SAMPLE_SALES,
+    { month: 'JANUARI', year: '2027', area: 'ALL' },
+    { mscpTargetPct: 60, agingThresholdDays: 14 },
+    { referenceDate: '2027-01-02' }
+  );
+  assert.strictEqual(resJan.totals.spk, 0);
+  assert.strictEqual(resJan.totals.do, 0);
+  assert.strictEqual(resJan.totals.os, 3);
+  assert.strictEqual(resJan.totals.osCarryOver, 3);
+  assert.strictEqual(resJan.radar.readyToDo, 2); // Baik READY STOCK maupun READY terdeteksi!
+  assert.strictEqual(resJan.radar.aged, 2); // 10/12 & 12/12 -> > 14 hari per 02/01/2027; 28/12 -> 5 hari
+  assert.strictEqual(resJan.pricing.mscp, null); // Belum ada DO kredit -> null ("—")
+});
+
 console.log('\nHasil: ' + passed + ' PASS, ' + failed + ' FAIL\n');
 if (failed > 0) process.exit(1);

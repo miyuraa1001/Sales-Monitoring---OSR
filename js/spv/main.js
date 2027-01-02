@@ -571,8 +571,17 @@
 
   const spvDashboardUI = App.SpvDashboard.create(state, {
     isSpvRestricted,
-    openUpdateModal: (row, trigger) => progressUI.openUpdateModal(row, trigger),
-    switchTab: tab => switchTab(tab)
+    switchTab: tab => switchTab(tab),
+    openFilteredProgress: ({ scope = 'all', sales = '' } = {}) => {
+      const p = spvDashboardUI.getSelectedPeriod();
+      if ($('filterScope')) $('filterScope').value = scope;
+      if ($('filterSalesSpv')) $('filterSalesSpv').value = sales;
+      if ($('filterStatus')) $('filterStatus').value = '';
+      if ($('searchInput')) $('searchInput').value = '';
+      if (p.month && $('filterMonth')) $('filterMonth').value = p.month;
+      if ($('filterYearSpv')) $('filterYearSpv').value = p.year || '';
+      switchTab('progress');
+    }
   });
 
   const teamUI = App.SpvTeam.create(state, {
@@ -583,7 +592,7 @@
     saveDemoTeamSales
   });
 
-  function applyMaster(master, salesList) {
+  function applyMaster(master, salesList, firstLoad = false) {
     if (!master || typeof master !== 'object') throw new Error('Data master tidak ditemukan pada respons server.');
     Object.keys(DEFAULT_SPV_MASTER).forEach(key => {
       if (!Array.isArray(master[key])) {
@@ -592,7 +601,6 @@
     });
     if (!masterOptions(master.bulan).length) throw new Error('Daftar bulan pada data master kosong.');
 
-    const firstLoad = !state.masterReady;
     state.master = master;
     state.salesList = Array.isArray(salesList) ? salesList : [];
 
@@ -623,18 +631,31 @@
       noBlank: true,
       selected: firstLoad ? preferredProgressMonth() : ($('filterMonth').value || preferredMonth())
     });
-    if ($('dashMonth')) {
-      fillSelect($('dashMonth'), optionsFor('bulan'), {
+    if ($('dashPeriod')) {
+      const nowJkt = nowJakarta();
+      const availYears = (YEARS && YEARS.length ? YEARS : ['2025', '2026', '2027']);
+      const curYear = DEMO_MODE ? '2026' : (availYears.includes(nowJkt.year) ? nowJkt.year : availYears[availYears.length - 1]);
+      const curMonth = DEMO_MODE ? 'DESEMBER' : currentMonth();
+      const periodOpts = [];
+      availYears.slice().reverse().forEach(yr => {
+        optionsFor('bulan').slice().reverse().forEach(m => {
+          periodOpts.push({
+            value: m.value.toUpperCase() + '|' + yr,
+            label: App.SpvDashboard.prettyMonthName(m.value) + ' ' + yr
+          });
+        });
+      });
+      fillSelect($('dashPeriod'), periodOpts, {
         noBlank: true,
-        selected: firstLoad ? preferredProgressMonth() : ($('dashMonth').value || preferredMonth())
+        selected: firstLoad ? (curMonth + '|' + curYear) : ($('dashPeriod').value || (curMonth + '|' + curYear))
       });
     }
-    if ($('dashYear')) {
-      const yearChoices = (YEARS || ['2025', '2026', '2027']).map(y => ({ value: y, label: y }));
-      fillSelect($('dashYear'), yearChoices, {
-        placeholder: 'Semua Tahun',
+    if ($('filterSalesSpv')) {
+      const salesOpts = optionsFor('sales');
+      fillSelect($('filterSalesSpv'), salesOpts, {
+        placeholder: 'Semua Sales',
         noBlank: false,
-        selected: firstLoad ? nowJakarta().year : ($('dashYear').value || '')
+        selected: $('filterSalesSpv').value || ''
       });
     }
     if ($('filterYearSpv')) {
@@ -693,9 +714,11 @@
     setConnection('loading', 'Memuat data master.', 'Mohon tunggu sebentar.');
 
     try {
+      const wasFirstLoad = !state.masterReady;
       const { master, salesList } = await getMasterData();
-      applyMaster(master, salesList);
+      // Set masterReady SEBELUM applyMaster agar placeholder dropdown langsung berubah dari "Memuat data…" ke "Pilih …"
       state.masterReady = true;
+      applyMaster(master, salesList, wasFirstLoad);
       $('submitCreate').disabled = state.creating;
       $('filterMonth').disabled = false;
 
@@ -791,6 +814,9 @@
         $(map[key].btn).tabIndex = active ? 0 : -1;
       }
       if ($(map[key].panel)) $(map[key].panel).hidden = !active;
+    });
+    document.querySelectorAll('#mobileBottomNav [data-spv-tab]').forEach(btn => {
+      btn.setAttribute('aria-current', btn.dataset.spvTab === tab ? 'page' : 'false');
     });
     if (focusTab && $(map[tab].btn)) $(map[tab].btn).focus();
     try { global.scrollTo({ top: 0, behavior: 'instant' }); } catch (_) { global.scrollTo(0, 0); }
@@ -993,8 +1019,12 @@
         switchTab(next, true);
       });
     });
-    if ($('dashMonth')) $('dashMonth').addEventListener('change', () => spvDashboardUI.render());
-    if ($('dashYear')) $('dashYear').addEventListener('change', () => spvDashboardUI.render());
+    spvDashboardUI.bindEvents();
+    document.querySelectorAll('#mobileBottomNav [data-spv-tab]').forEach(btn => {
+      btn.addEventListener('click', () => switchTab(btn.dataset.spvTab));
+    });
+    if ($('filterScope')) $('filterScope').addEventListener('change', progressUI.renderRows);
+    if ($('filterSalesSpv')) $('filterSalesSpv').addEventListener('change', progressUI.renderRows);
     teamUI.bindEvents();
 
     $('retryMaster').addEventListener('click', loadMaster);
@@ -1091,6 +1121,7 @@
     state.salesList = [];
     state.loadedMonth = null;
     state.demoRows = null;
+    if ($('mobileBottomNav')) $('mobileBottomNav').hidden = true;
     global.location.href = 'index.html';
   }
 
@@ -1112,6 +1143,7 @@
       fillSelect($('filterMonth'), optionsFor('bulan'), { noBlank: true, selected: currentMonth() });
     }
     const isEmbed = document.body.classList.contains('is-embedded');
+    if ($('mobileBottomNav')) $('mobileBottomNav').hidden = isEmbed;
     switchTab(isEmbed ? 'input' : 'dashboard');
     loadMaster();
   }
