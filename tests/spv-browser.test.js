@@ -365,36 +365,118 @@ async function run() {
     assert.strictEqual(updListCheck.overflowDesktop, false, 'Update SPK Desktop tidak boleh overflow');
     console.log('  [PASS] B6. Update SPK List: 4 Quick Filters (Belum DO=' + updListCheck.qfBelum + '), Filter Lanjutan, Reset & 0 tombol hapus');
 
-    // Uji Drawer Perbarui SPK + Collapsible Sections + Dialog "Perubahan belum disimpan"
-    const drawerCheck = await cdp.eval(`(() => {
+    // Uji Drawer Perbarui SPK + Tinggi Visual Collapsible (Collapsed & Expanded via Mouse + Keyboard) + Dialog Discard
+    const shotDir = process.env.SPV_QA_SHOT_DIR || '';
+    const drawerOpenRes = await cdp.eval(`(() => {
       const btn = document.querySelector('#spkTableBody .btn-perbarui');
       if (!btn) return { skipped: true };
       btn.click();
-      const modalOpen = document.getElementById('progressModal').open;
-      const payClosedDefault = !document.getElementById('secUpdatePayment').open;
-      const extraClosedDefault = !document.getElementById('secUpdateExtra').open;
-      const hasCopyId = Boolean(document.querySelector('#modalSpkId .btn-copy'));
-      // Edit infoTerakhir lalu tutup -> harus muncul dialog Perubahan belum disimpan
-      const info = document.getElementById('update_infoTerakhir');
-      info.value = 'QA Unsaved Note';
-      info.dispatchEvent(new Event('input', { bubbles: true }));
-      document.getElementById('closeModal').click();
-      const discardOpen = document.getElementById('discardUpdateModal').open;
-      const discardTitle = document.getElementById('discardUpdateTitle')?.textContent || '';
-      document.getElementById('confirmDiscardUpdateBtn').click();
-      const modalClosedAfterDiscard = !document.getElementById('progressModal').open;
-      return { skipped: false, modalOpen, payClosedDefault, extraClosedDefault, hasCopyId, discardOpen, discardTitle, modalClosedAfterDiscard };
+      const payDet = document.getElementById('secUpdatePayment');
+      const extDet = document.getElementById('secUpdateExtra');
+      const paySum = payDet.querySelector('summary');
+      const extSum = extDet.querySelector('summary');
+      paySum.scrollIntoView({ block: 'nearest' });
+      const payCollapsedH = Math.round(payDet.getBoundingClientRect().height);
+      const extCollapsedH = Math.round(extDet.getBoundingClientRect().height);
+      const paySumH = Math.round(paySum.getBoundingClientRect().height);
+      const extSumH = Math.round(extSum.getBoundingClientRect().height);
+      return {
+        skipped: false,
+        modalOpen: document.getElementById('progressModal').open,
+        payClosedDefault: !payDet.open,
+        extraClosedDefault: !extDet.open,
+        hasCopyId: Boolean(document.querySelector('#modalSpkId .btn-copy')),
+        payCollapsedH, extCollapsedH, paySumH, extSumH
+      };
     })()`);
-    if (!drawerCheck.skipped) {
-      assert.strictEqual(drawerCheck.modalOpen, true);
-      assert.strictEqual(drawerCheck.payClosedDefault, true);
-      assert.strictEqual(drawerCheck.extraClosedDefault, true);
-      assert.strictEqual(drawerCheck.hasCopyId, true);
-      assert.strictEqual(drawerCheck.discardOpen, true);
-      assert.strictEqual(drawerCheck.discardTitle, 'Perubahan belum disimpan');
-      assert.strictEqual(drawerCheck.modalClosedAfterDiscard, true);
+
+    if (!drawerOpenRes.skipped) {
+      assert.strictEqual(drawerOpenRes.modalOpen, true);
+      assert.strictEqual(drawerOpenRes.payClosedDefault, true);
+      assert.strictEqual(drawerOpenRes.extraClosedDefault, true);
+      assert.strictEqual(drawerOpenRes.hasCopyId, true);
+      assert.ok(drawerOpenRes.paySumH >= 44, 'Summary Pembayaran & Leasing harus >= 44px, aktual: ' + drawerOpenRes.paySumH);
+      assert.ok(drawerOpenRes.extSumH >= 44, 'Summary Informasi Tambahan harus >= 44px, aktual: ' + drawerOpenRes.extSumH);
+      assert.ok(drawerOpenRes.payCollapsedH >= 44, '#secUpdatePayment collapsed height harus >= 44px, aktual: ' + drawerOpenRes.payCollapsedH);
+      assert.ok(drawerOpenRes.extCollapsedH >= 44, '#secUpdateExtra collapsed height harus >= 44px, aktual: ' + drawerOpenRes.extCollapsedH);
+
+      if (shotDir) {
+        await sleep(150);
+        const shotCol = await cdp.send('Page.captureScreenshot', { format: 'png' });
+        fs.writeFileSync(path.join(shotDir, 'qa_drawer_collapsed.png'), Buffer.from(shotCol.data, 'base64'));
+      }
+
+      // Buka #secUpdatePayment lewat mouse click & buka #secUpdateExtra lewat keyboard Enter
+      await cdp.eval(`(() => {
+        document.querySelector('#secUpdatePayment > summary').click();
+        document.querySelector('#secUpdateExtra > summary').focus();
+      })()`);
+      await cdp.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, nativeVirtualKeyCode: 13 });
+      await cdp.send('Input.dispatchKeyEvent', { type: 'char', text: '\r', unmodifiedText: '\r', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
+      await cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, nativeVirtualKeyCode: 13 });
+      await sleep(200);
+
+      const expandedRes = await cdp.eval(`(() => {
+        const payDet = document.getElementById('secUpdatePayment');
+        const extDet = document.getElementById('secUpdateExtra');
+        payDet.scrollIntoView({ block: 'start' });
+        const payH = Math.round(payDet.getBoundingClientRect().height);
+        const extH = Math.round(extDet.getBoundingClientRect().height);
+        const leasingH = Math.round(document.getElementById('update_leasing').getBoundingClientRect().height);
+        const dpH = Math.round(document.getElementById('update_dpDisetujui').getBoundingClientRect().height);
+        const doViaH = Math.round(document.getElementById('update_doVia').getBoundingClientRect().height);
+        const footerH = Math.round(document.querySelector('.update-drawer-footer').getBoundingClientRect().height);
+        return { payOpen: payDet.open, extOpen: extDet.open, payH, extH, leasingH, dpH, doViaH, footerH };
+      })()`);
+
+      assert.strictEqual(expandedRes.payOpen, true, '#secUpdatePayment harus terbuka via mouse click');
+      assert.strictEqual(expandedRes.extOpen, true, '#secUpdateExtra harus terbuka via keyboard Enter');
+      assert.ok(expandedRes.payH >= 250, '#secUpdatePayment expanded height harus >= 250px, aktual: ' + expandedRes.payH);
+      assert.ok(expandedRes.extH >= 180, '#secUpdateExtra expanded height harus >= 180px, aktual: ' + expandedRes.extH);
+      assert.ok(expandedRes.leasingH >= 40, 'Field update_leasing harus terlihat & >= 40px, aktual: ' + expandedRes.leasingH);
+      assert.ok(expandedRes.dpH >= 40, 'Field update_dpDisetujui harus terlihat & >= 40px, aktual: ' + expandedRes.dpH);
+      assert.ok(expandedRes.doViaH >= 40, 'Field update_doVia harus terlihat & >= 40px, aktual: ' + expandedRes.doViaH);
+      assert.ok(expandedRes.footerH >= 52, 'Sticky save bar footer harus terlihat');
+
+      if (shotDir) {
+        await sleep(150);
+        const shotExp = await cdp.send('Page.captureScreenshot', { format: 'png' });
+        fs.writeFileSync(path.join(shotDir, 'qa_drawer_expanded.png'), Buffer.from(shotExp.data, 'base64'));
+      }
+
+      // Uji tinggi drawer di 5 viewport (1440, 1024, 768, 390, 360) saat expanded
+      for (const [dw, dh, dMob] of [[1024, 768, false], [768, 1024, false], [390, 844, true], [360, 800, true]]) {
+        await cdp.send('Emulation.setDeviceMetricsOverride', { width: dw, height: dh, deviceScaleFactor: dMob ? 2 : 1, mobile: dMob });
+        await sleep(120);
+        const vpDrawer = await cdp.eval(`({
+          payH: Math.round(document.getElementById('secUpdatePayment').getBoundingClientRect().height),
+          extH: Math.round(document.getElementById('secUpdateExtra').getBoundingClientRect().height),
+          footerH: Math.round(document.querySelector('.update-drawer-footer').getBoundingClientRect().height)
+        })`);
+        assert.ok(vpDrawer.payH >= 250, `Drawer #secUpdatePayment shrink di ${dw}x${dh}: ${vpDrawer.payH}px`);
+        assert.ok(vpDrawer.extH >= 180, `Drawer #secUpdateExtra shrink di ${dw}x${dh}: ${vpDrawer.extH}px`);
+        assert.ok(vpDrawer.footerH >= 52, `Sticky save bar hilang di ${dw}x${dh}`);
+      }
+      await cdp.send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+      await sleep(120);
+
+      // Edit infoTerakhir lalu tutup -> harus muncul dialog Perubahan belum disimpan
+      const discardRes = await cdp.eval(`(() => {
+        const info = document.getElementById('update_infoTerakhir');
+        info.value = 'QA Unsaved Note';
+        info.dispatchEvent(new Event('input', { bubbles: true }));
+        document.getElementById('closeModal').click();
+        const discardOpen = document.getElementById('discardUpdateModal').open;
+        const discardTitle = document.getElementById('discardUpdateTitle')?.textContent || '';
+        document.getElementById('confirmDiscardUpdateBtn').click();
+        const modalClosedAfterDiscard = !document.getElementById('progressModal').open;
+        return { discardOpen, discardTitle, modalClosedAfterDiscard };
+      })()`);
+      assert.strictEqual(discardRes.discardOpen, true);
+      assert.strictEqual(discardRes.discardTitle, 'Perubahan belum disimpan');
+      assert.strictEqual(discardRes.modalClosedAfterDiscard, true);
     }
-    console.log('  [PASS] B7. Update Drawer: Ringkasan Read-Only, Collapsible default tertutup, & Dialog Perubahan belum disimpan');
+    console.log('  [PASS] B7. Update Drawer: Collapsed >=44px, Expanded full height (mouse+keyboard) di 5 viewport & Dialog Discard');
 
     // 5. Visual QA 5 Viewports (1440x900, 1024x768, 768x1024, 390x844, 360x800)
     const viewports = [
@@ -404,7 +486,6 @@ async function run() {
       [390, 844, true],
       [360, 800, true]
     ];
-    const shotDir = process.env.SPV_QA_SHOT_DIR || '';
     for (const [w, h, isMob] of viewports) {
       await cdp.send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: isMob ? 2 : 1, mobile: isMob });
       await sleep(200);

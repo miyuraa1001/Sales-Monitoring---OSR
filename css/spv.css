@@ -1549,7 +1549,14 @@ body.is-embedded .main {
 
 /* Redesigned Update Drawer / Panel */
 .update-drawer { width: min(100%, 620px); }
-.update-drawer-scroll { display: grid; gap: 16px; align-content: start; }
+.update-drawer-scroll {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.update-drawer-scroll > * {
+  flex: 0 0 auto;
+}
 .update-cust-summary {
   margin-bottom: 0;
   padding: 16px;
@@ -1581,10 +1588,10 @@ body.is-embedded .main {
 }
 .update-drawer textarea.field-control { min-height: 88px; }
 .update-collapsible {
+  flex: 0 0 auto;
   border-radius: 12px;
   border: 1px solid #E2E8F0;
   background: #FFFFFF;
-  overflow: hidden;
 }
 .update-collapsible-head {
   display: flex;
