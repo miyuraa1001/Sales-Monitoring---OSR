@@ -37,6 +37,7 @@
   <script defer src="js/spv/fields.js"></script>
   <script defer src="js/spv/input-wizard.js"></script>
   <script defer src="js/spv/dashboard-ui.js"></script>
+  <script defer src="js/spv/update-helpers.js"></script>
   <script defer src="js/spv/progress-ui.js"></script>
   <script defer src="js/spv/team-ui.js"></script>
   <script defer src="js/spv/main.js"></script>
@@ -480,87 +481,151 @@
     </section>
 
     <section id="panelProgress" role="tabpanel" aria-labelledby="tabProgress" hidden>
-      <div class="page-head">
+      <div class="page-head spv-update-head">
         <div>
           <h2 class="page-title">Update SPK</h2>
-          <p class="page-description">Pantau transaksi bulan ini, SPK Belum DO (termasuk bawaan), dan perbarui status hingga DO.</p>
+          <p class="page-description">Cari customer dan perbarui perkembangan SPK.</p>
         </div>
+        <span id="updateTeamBadge" class="update-team-badge" hidden></span>
       </div>
 
-      <div class="card filter-bar" aria-label="Filter data SPK">
-        <div class="field">
-          <label class="field-label" for="filterScope">Tampilan</label>
-          <select class="field-control" id="filterScope">
-            <option value="all">Semua Transaksi</option>
-            <option value="spk_resmi">SPK Resmi (VALID, APPROVE, DO)</option>
-            <option value="realisasi_do">Realisasi DO</option>
-            <option value="belum_do">SPK Belum DO (Aktif + Bawaan)</option>
-            <option value="bawaan">SPK Bawaan</option>
-            <option value="siap_do">SPK Siap DO</option>
-            <option value="aged">Lebih dari 14 Hari</option>
-          </select>
+      <!-- Pencarian Utama -->
+      <div class="update-search-bar" role="search" aria-label="Cari transaksi SPK">
+        <span class="update-search-icon" aria-hidden="true"><i data-lucide="search"></i></span>
+        <label for="searchInput" class="sr-only">Cari nama customer, sales, ID SPK, atau tipe kendaraan</label>
+        <input id="searchInput" type="search" class="field-control update-search-input" placeholder="Cari nama customer atau sales" autocomplete="off">
+      </div>
+
+      <!-- 4 Quick Filter Cards (Desktop 4-col, Mobile 2x2) -->
+      <div id="updateQuickFilters" class="update-qf-grid" role="group" aria-label="Filter cepat transaksi SPK">
+        <button type="button" class="update-qf-card is-active" data-qf="belum_do" aria-pressed="true">
+          <span class="qf-label">SPK Belum DO</span>
+          <strong id="qfCountBelumDo" class="qf-count">—</strong>
+        </button>
+        <button type="button" class="update-qf-card is-ready-tint" data-qf="siap_do" aria-pressed="false">
+          <span class="qf-label">Siap DO</span>
+          <strong id="qfCountSiapDo" class="qf-count">—</strong>
+        </button>
+        <button type="button" class="update-qf-card is-aged-tint" data-qf="aged" aria-pressed="false">
+          <span class="qf-label">Lebih dari 14 Hari</span>
+          <strong id="qfCountAged" class="qf-count">—</strong>
+        </button>
+        <button type="button" class="update-qf-card" data-qf="bawaan" aria-pressed="false">
+          <span class="qf-label">SPK Bawaan</span>
+          <strong id="qfCountBawaan" class="qf-count">—</strong>
+        </button>
+      </div>
+
+      <!-- Toolbar Periode, Sortir, Filter Lanjutan, Muat Ulang -->
+      <div class="update-toolbar">
+        <div class="spv-period-picker update-period-picker">
+          <i data-lucide="calendar" class="spv-period-icon" aria-hidden="true"></i>
+          <label for="progressPeriod" class="sr-only">Pilih periode bulan dan tahun</label>
+          <select id="progressPeriod" class="field-control spv-period-select"></select>
         </div>
-        <div class="field">
-          <label class="field-label" for="filterMonth">Bulan</label>
-          <select class="field-control" id="filterMonth"></select>
-        </div>
-        <div class="field">
-          <label class="field-label" for="filterYearSpv">Tahun</label>
-          <select class="field-control" id="filterYearSpv"></select>
-        </div>
-        <div class="field">
-          <label class="field-label" for="filterSalesSpv">Sales</label>
-          <select class="field-control" id="filterSalesSpv"></select>
-        </div>
-        <div id="filterTeamWrap" class="field" hidden>
-          <label class="field-label" for="filterTeam">Team / SF</label>
-          <select class="field-control" id="filterTeam"></select>
-        </div>
-        <div class="field status-filter">
-          <span class="field-label" id="filterStatusLabel">Status</span>
-          <input type="hidden" id="filterStatus" value="">
-          <div class="status-options status-options-6" role="group" aria-labelledby="filterStatusLabel">
-            <button type="button" class="status-option" data-status-filter="" aria-pressed="true">All</button>
-            <button type="button" class="status-option" data-status-filter="PENDING" aria-pressed="false">PENDING</button>
-            <button type="button" class="status-option" data-status-filter="VALID" aria-pressed="false">VALID</button>
-            <button type="button" class="status-option" data-status-filter="APPROVE" aria-pressed="false">APPROVE</button>
-            <button type="button" class="status-option" data-status-filter="DO" aria-pressed="false">DO</button>
-            <button type="button" class="status-option" data-status-filter="CANCEL" aria-pressed="false">CANCEL</button>
+        <!-- Hidden compatibility selects kept synced for existing drill-downs -->
+        <select id="filterMonth" class="sr-only" aria-hidden="true" tabindex="-1"></select>
+        <select id="filterYearSpv" class="sr-only" aria-hidden="true" tabindex="-1"></select>
+
+        <div class="update-toolbar-right">
+          <div class="update-sort-wrap">
+            <label for="sortSpk" class="sr-only">Urutkan transaksi</label>
+            <select id="sortSpk" class="field-control update-sort-select" aria-label="Urutkan transaksi">
+              <option value="priority">Prioritas tindak lanjut</option>
+              <option value="oldest">SPK terlama</option>
+              <option value="newest">SPK terbaru</option>
+              <option value="name_asc">Nama customer A–Z</option>
+            </select>
           </div>
-        </div>
-        <div class="field filter-search">
-          <label class="field-label" for="searchInput">Cari SPK</label>
-          <div class="search-wrap">
-            <span class="search-icon"><i data-lucide="search" aria-hidden="true"></i></span>
-            <input id="searchInput" type="search" class="field-control" placeholder="Nama customer atau sales">
-          </div>
-        </div>
-        <div class="filter-refresh">
-          <button type="button" id="refreshRows" class="btn btn-secondary">
+          <button type="button" id="toggleAdvFilterBtn" class="btn btn-secondary update-tool-btn" aria-expanded="false" aria-controls="advFilterPanel">
+            <i data-lucide="sliders-horizontal" aria-hidden="true"></i>
+            <span>Filter</span>
+            <span id="advFilterCount" class="filter-count-badge" hidden>0</span>
+          </button>
+          <button type="button" id="refreshRows" class="btn btn-secondary update-tool-btn">
             <i data-lucide="refresh-cw" aria-hidden="true"></i><span>Muat ulang</span>
           </button>
         </div>
       </div>
 
-      <div class="table-meta">
-        <p id="resultCount" aria-live="polite">Memuat data…</p>
+      <!-- Collapsible Advanced Filter Panel -->
+      <div id="advFilterPanel" class="card update-adv-panel" hidden>
+        <div class="update-adv-grid">
+          <div class="field">
+            <label class="field-label" for="filterScope">Tampilan / Scope</label>
+            <select class="field-control" id="filterScope">
+              <option value="belum_do" selected>SPK Belum DO (Aktif + Bawaan)</option>
+              <option value="all">Semua Transaksi</option>
+              <option value="spk_resmi">SPK Resmi (VALID, APPROVE, DO)</option>
+              <option value="realisasi_do">Realisasi DO</option>
+              <option value="bawaan">SPK Bawaan</option>
+              <option value="siap_do">Siap DO</option>
+              <option value="aged">Lebih dari 14 Hari</option>
+            </select>
+          </div>
+          <div class="field">
+            <label class="field-label" for="filterSalesSpv">Nama Sales</label>
+            <select class="field-control" id="filterSalesSpv"></select>
+          </div>
+          <div class="field">
+            <label class="field-label" for="filterLeasingSpv">Leasing</label>
+            <select class="field-control" id="filterLeasingSpv"></select>
+          </div>
+          <div class="field">
+            <label class="field-label" for="filterAreaSpv">Area / SSP</label>
+            <select class="field-control" id="filterAreaSpv"></select>
+          </div>
+          <div id="filterTeamWrap" class="field" hidden>
+            <label class="field-label" for="filterTeam">Team / SF</label>
+            <select class="field-control" id="filterTeam"></select>
+          </div>
+          <div class="field status-filter update-adv-status">
+            <span class="field-label" id="filterStatusLabel">Status SPK</span>
+            <input type="hidden" id="filterStatus" value="">
+            <div class="status-options status-options-6" role="group" aria-labelledby="filterStatusLabel">
+              <button type="button" class="status-option" data-status-filter="" aria-pressed="true">Semua</button>
+              <button type="button" class="status-option" data-status-filter="PENDING" aria-pressed="false">PENDING</button>
+              <button type="button" class="status-option" data-status-filter="VALID" aria-pressed="false">VALID</button>
+              <button type="button" class="status-option" data-status-filter="APPROVE" aria-pressed="false">APPROVE</button>
+              <button type="button" class="status-option" data-status-filter="DO" aria-pressed="false">DO</button>
+              <button type="button" class="status-option" data-status-filter="CANCEL" aria-pressed="false">CANCEL</button>
+            </div>
+          </div>
+        </div>
+        <div class="update-adv-footer">
+          <button type="button" id="resetProgressFilterBtn" class="btn btn-secondary">
+            <i data-lucide="rotate-ccw" aria-hidden="true"></i><span>Reset Filter</span>
+          </button>
+        </div>
       </div>
 
-      <div class="card table-wrap">
-        <table id="spkTable" aria-label="Daftar SPK per bulan" role="table">
+      <p id="progressHistoricalNotice" class="spv-hist-notice" hidden></p>
+
+      <div class="table-meta update-result-bar">
+        <p id="resultCount" aria-live="polite">Sedang memuat daftar SPK...</p>
+        <p id="activeFilterSummary" class="update-filter-summary" aria-live="polite"></p>
+      </div>
+
+      <!-- Desktop Table (7 columns) -->
+      <div id="spkDesktopWrap" class="card table-wrap update-desktop-wrap">
+        <table id="spkTable" aria-label="Daftar SPK untuk diperbarui" role="table">
           <thead role="rowgroup">
             <tr role="row">
               <th scope="col" role="columnheader">Customer</th>
-              <th scope="col" role="columnheader">Sales / SF</th>
-              <th scope="col" role="columnheader">Tipe</th>
+              <th scope="col" role="columnheader">Sales / Area</th>
+              <th scope="col" role="columnheader">Kendaraan</th>
               <th scope="col" role="columnheader">Leasing</th>
-              <th scope="col" role="columnheader">Status</th>
+              <th scope="col" role="columnheader">Status &amp; Prioritas</th>
+              <th scope="col" role="columnheader">Umur SPK</th>
               <th scope="col" role="columnheader" class="th-right">Aksi</th>
             </tr>
           </thead>
           <tbody id="spkTableBody" role="rowgroup"></tbody>
         </table>
       </div>
+
+      <!-- Mobile Vertical Card List (< 768px) -->
+      <div id="spkMobileList" class="update-mobile-list" aria-label="Daftar SPK versi mobile"></div>
     </section>
 
     <section id="panelTeam" role="tabpanel" aria-labelledby="tabTeam" hidden>
@@ -616,33 +681,139 @@
     </section>
   </main>
 
-  <dialog id="progressModal" class="modal" aria-labelledby="modalTitle" aria-describedby="modalCustomer modalContext">
+  <dialog id="progressModal" class="modal update-drawer" aria-labelledby="modalTitle" aria-describedby="modalCustomer modalContext">
     <div class="modal-head">
       <div class="min-w-0">
-        <h2 id="modalTitle" class="modal-title">Update Progress SPK</h2>
+        <h2 id="modalTitle" class="modal-title">Perbarui SPK</h2>
       </div>
-      <button type="button" id="closeModal" class="icon-button" aria-label="Tutup panel update">
+      <button type="button" id="closeModal" class="icon-button" aria-label="Tutup panel perbarui SPK">
         <i data-lucide="x" aria-hidden="true"></i>
       </button>
     </div>
-    <form id="updateForm" class="modal-form" autocomplete="off">
-      <div class="modal-scroll">
-        <div class="record-summary">
-          <h3 id="modalCustomer" class="record-name"></h3>
-          <p id="modalSpkId" class="record-id"></p>
+    <form id="updateForm" class="modal-form" autocomplete="off" novalidate>
+      <div class="modal-scroll update-drawer-scroll">
+        <!-- A. Ringkasan Customer (Read-Only) -->
+        <div class="record-summary update-cust-summary">
+          <div class="update-sum-top">
+            <h3 id="modalCustomer" class="record-name"></h3>
+            <div id="modalStatusBadges" class="status-stack"></div>
+          </div>
           <p id="modalContext" class="modal-context"></p>
+          <p id="modalDateMeta" class="update-date-meta"></p>
+          <div id="modalSpkId" class="record-id"></div>
         </div>
+
         <div id="updateError" class="modal-errors" role="alert" hidden></div>
-        <div id="updateFields" class="field-grid"></div>
+        <div id="updateErrorActions" class="update-error-actions" hidden>
+          <button type="button" id="updateRetryBtn" class="btn btn-primary btn-sm">Coba Lagi</button>
+          <button type="button" id="updateVerifyBtn" class="btn btn-secondary btn-sm" hidden>Verifikasi Data</button>
+        </div>
+
+        <!-- B. Status dan Perkembangan (Terbuka Default) -->
+        <section class="update-section-card" aria-labelledby="secStatusTitle">
+          <h3 id="secStatusTitle" class="update-sec-title">Status dan Perkembangan</h3>
+          <div id="updateStatusFields" class="wizard-field-grid"></div>
+        </section>
+
+        <!-- C. Pembayaran & Leasing (Collapsible) -->
+        <details id="secUpdatePayment" class="update-collapsible">
+          <summary class="update-collapsible-head">
+            <div>
+              <span class="update-collapsible-title">Pembayaran &amp; Leasing</span>
+              <span id="updatePaySummary" class="update-collapsible-sub">KREDIT</span>
+            </div>
+            <i data-lucide="chevron-down" class="update-chevron" aria-hidden="true"></i>
+          </summary>
+          <div class="update-collapsible-body">
+            <input type="hidden" id="update_metodeBayar" name="metodeBayar" value="KREDIT">
+            <div class="payment-method-grid update-pay-cards" role="radiogroup" aria-label="Metode pembayaran">
+              <button type="button" id="updPayCash" class="payment-method-card" role="radio" aria-checked="false" data-upd-pay="CASH">
+                <span class="pay-card-icon"><i data-lucide="banknote" aria-hidden="true"></i></span>
+                <span class="pay-card-copy">
+                  <strong class="pay-card-title">CASH</strong>
+                  <span class="pay-card-sub">Tunai</span>
+                </span>
+                <span class="pay-card-check" aria-hidden="true"><i data-lucide="check-circle-2"></i></span>
+              </button>
+              <button type="button" id="updPayKredit" class="payment-method-card is-selected" role="radio" aria-checked="true" data-upd-pay="KREDIT">
+                <span class="pay-card-icon"><i data-lucide="credit-card" aria-hidden="true"></i></span>
+                <span class="pay-card-copy">
+                  <strong class="pay-card-title">KREDIT</strong>
+                  <span class="pay-card-sub">Leasing</span>
+                </span>
+                <span class="pay-card-check" aria-hidden="true"><i data-lucide="check-circle-2"></i></span>
+              </button>
+            </div>
+            <div id="updateCashSwitchWarn" class="wizard-info-box update-warn-box" hidden>
+              <i data-lucide="alert-triangle" aria-hidden="true"></i>
+              <div>
+                <strong>Perubahan dari KREDIT ke CASH</strong>
+                <span>Saat disimpan, leasing akan diubah menjadi <b>CASH</b> dan kolom kredit aktif dikosongkan.</span>
+              </div>
+            </div>
+            <div id="updatePaymentFields" class="wizard-field-grid wizard-mt-16"></div>
+            <div id="updateAltLeasingWrap" class="alt-leasing-section">
+              <div id="updAlt2Block" class="alt-leasing-block" hidden>
+                <div class="alt-leasing-head">
+                  <span class="alt-leasing-title">Leasing Alternatif 2</span>
+                  <button type="button" id="updRemoveAlt2" class="btn-link alt-remove-btn">Hapus</button>
+                </div>
+                <div id="updateAlt2Fields" class="wizard-field-grid"></div>
+              </div>
+              <div id="updAlt3Block" class="alt-leasing-block" hidden>
+                <div class="alt-leasing-head">
+                  <span class="alt-leasing-title">Leasing Alternatif 3</span>
+                  <button type="button" id="updRemoveAlt3" class="btn-link alt-remove-btn">Hapus</button>
+                </div>
+                <div id="updateAlt3Fields" class="wizard-field-grid"></div>
+              </div>
+              <button type="button" id="updAddAltBtn" class="btn btn-secondary alt-add-btn">
+                <i data-lucide="plus" aria-hidden="true"></i><span>Tambah Leasing Alternatif</span>
+              </button>
+            </div>
+          </div>
+        </details>
+
+        <!-- D. Informasi Tambahan (Collapsible) -->
+        <details id="secUpdateExtra" class="update-collapsible">
+          <summary class="update-collapsible-head">
+            <div>
+              <span class="update-collapsible-title">Informasi Tambahan</span>
+              <span class="update-collapsible-sub">DO Via, Asuransi, Keterangan</span>
+            </div>
+            <i data-lucide="chevron-down" class="update-chevron" aria-hidden="true"></i>
+          </summary>
+          <div class="update-collapsible-body">
+            <div id="updateExtraFields" class="wizard-field-grid"></div>
+          </div>
+        </details>
       </div>
-      <div class="modal-footer">
-        <button type="button" id="cancelUpdate" class="btn btn-secondary">Batal</button>
-        <button type="submit" id="submitUpdate" class="btn btn-primary">
-          <i data-lucide="save" aria-hidden="true"></i><span>Simpan perubahan</span>
+      <div class="modal-footer update-drawer-footer">
+        <button type="button" id="cancelUpdate" class="btn btn-secondary wizard-btn-lg">Batal</button>
+        <button type="submit" id="submitUpdate" class="btn btn-primary wizard-btn-lg">
+          <i data-lucide="save" aria-hidden="true"></i><span>Simpan Perubahan</span>
         </button>
       </div>
     </form>
     <div id="modalToastRegion" class="toast-region" aria-live="polite" aria-atomic="false"></div>
+  </dialog>
+
+  <dialog id="discardUpdateModal" class="sales-summary-dialog" aria-labelledby="discardUpdateTitle">
+    <div class="sales-sum-head">
+      <div class="min-w-0">
+        <h2 id="discardUpdateTitle" class="sales-sum-title">Perubahan belum disimpan</h2>
+        <p class="sales-sum-meta">Perubahan yang Anda buat pada SPK ini belum disimpan.</p>
+      </div>
+      <button type="button" id="closeDiscardUpdateModal" class="icon-button" aria-label="Tutup dialog">
+        <i data-lucide="x" aria-hidden="true"></i>
+      </button>
+    </div>
+    <div class="sales-sum-body">
+      <div class="wizard-leave-actions">
+        <button type="button" id="stayUpdateBtn" class="btn btn-secondary wizard-btn-lg">Tetap di Form</button>
+        <button type="button" id="confirmDiscardUpdateBtn" class="btn btn-primary wizard-btn-lg">Buang Perubahan</button>
+      </div>
+    </div>
   </dialog>
 
   <dialog id="teamSalesModal" class="modal" aria-labelledby="teamModalTitle">

@@ -528,5 +528,108 @@ test('18. Multi-Step Input SPK: Format Rupiah, Serialisasi CASH vs KREDIT & Isol
   assert.strictEqual(kreditPayload.dpDisetujui, '');
 });
 
+const updHelpers = require('../js/spv/update-helpers.js');
+
+test('19. Update SPK Helpers: Quick Filter Counts, Umur SPK (DO/CANCEL=null), Legacy Detection & Stable Sort', () => {
+  const nowUtc = Date.UTC(2027, 0, 2); // 2 Jan 2027
+  const dashStub = {
+    parseSpkDateUtc: r => {
+      const m = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(r.tgl || '');
+      return m ? Date.UTC(Number(m[3]), Number(m[2]) - 1, Number(m[1])) : null;
+    },
+    isReadyToDo: r => ['PENDING', 'VALID', 'APPROVE'].includes(r.status) && (r.status === 'APPROVE' || r.proses === 'APPROVE') && /READY/i.test(r.statusUnit || ''),
+    isActiveOutstanding: r => ['PENDING', 'VALID', 'APPROVE'].includes(r.status),
+    isCarryOverRow: r => ['PENDING', 'VALID', 'APPROVE'].includes(r.status) && r.bulan !== 'JANUARI',
+    isAgedOutstanding: (r, _p, now) => {
+      const days = updHelpers.getAgingDays(r, now, dashStub);
+      return days !== null && days > 14;
+    },
+    hasStatusProcessMismatch: r => r.status === 'PENDING' && r.proses === 'APPROVE'
+  };
+
+  const rows = [
+    { idSpk: 'U1', namaCustomer: 'Zaki', status: 'VALID', proses: 'PROSES', statusUnit: 'INDEN', tgl: '10/12/2026', bulan: 'DESEMBER', leasing: 'ACC', leasing2: 'ACC', dpDisetujui: '30B, 3THN' },
+    { idSpk: 'U2', namaCustomer: 'Andi', status: 'PENDING', proses: 'APPROVE', statusUnit: 'READY STOCK', tgl: '28/12/2026', bulan: 'DESEMBER', leasing: 'BCA' },
+    { idSpk: 'U3', namaCustomer: 'Citra', status: 'DO', proses: 'DO', statusUnit: 'READY', tgl: '05/12/2026', bulan: 'DESEMBER', leasing: 'ACC' },
+    { idSpk: 'U4', namaCustomer: 'Dedi', status: 'CANCEL', proses: 'BATAL', statusUnit: '', tgl: '01/12/2026', bulan: 'DESEMBER', leasing: 'CASH' }
+  ];
+
+  // Umur SPK: hanya outstanding aktif; DO & CANCEL wajib null
+  assert.strictEqual(updHelpers.getAgingDays(rows[0], nowUtc, dashStub), 23);
+  assert.strictEqual(updHelpers.getAgingDays(rows[2], nowUtc, dashStub), null);
+  assert.strictEqual(updHelpers.getAgingDays(rows[3], nowUtc, dashStub), null);
+
+  // Quick filter counts (tumpang tindih, konsisten)
+  const counts = updHelpers.computeQuickFilterCounts(rows, { month: 'JANUARI', year: '2027' }, nowUtc, dashStub);
+  assert.strictEqual(counts.belum_do, 2);
+  assert.strictEqual(counts.siap_do, 1);
+  assert.strictEqual(counts.aged, 1);
+  assert.strictEqual(counts.bawaan, 2);
+
+  // Legacy issue detection (duplicate leasing, non-numeric DP, PENDING+APPROVE)
+  const leg1 = updHelpers.detectLegacyIssues(rows[0], dashStub);
+  assert.strictEqual(leg1.duplicateLegacyLeasing, true);
+  assert.strictEqual(leg1.nonNumericDp, true);
+  assert.strictEqual(leg1.needsVerification, true);
+  const leg2 = updHelpers.detectLegacyIssues(rows[1], dashStub);
+  assert.strictEqual(leg2.statusProcessMismatch, true);
+  assert.strictEqual(leg2.needsVerification, true);
+
+  // Stable non-mutating sorting: priority puts Siap DO (U2) before non-ready aged (U1)
+  const sortedPrio = updHelpers.sortSpkRows(rows, 'priority', {}, nowUtc, dashStub);
+  assert.strictEqual(sortedPrio[0].idSpk, 'U2');
+  assert.strictEqual(sortedPrio[1].idSpk, 'U1');
+  assert.strictEqual(rows[0].idSpk, 'U1'); // source array tidak termutasi
+
+  const sortedAlpha = updHelpers.sortSpkRows(rows, 'name_asc', {}, nowUtc, dashStub);
+  assert.strictEqual(sortedAlpha[0].namaCustomer, 'Andi');
+  assert.strictEqual(sortedAlpha[3].namaCustomer, 'Zaki');
+});
+
+test('20. Update SPK Dirty-Field Preservation: Data Legacy Aman & Validasi Konflik Leasing Baru', () => {
+  const legacyOrig = {
+    status: 'VALID',
+    proses: 'PROSES',
+    statusUnit: 'INDEN',
+    tglApprove: '',
+    planDo: '',
+    tglDo: '',
+    infoTerakhir: 'Menunggu unit',
+    metodeBayar: 'KREDIT',
+    leasing: 'ACC',
+    leasing2: 'ACC', // legacy duplicate
+    dpDisetujui: '30B, 3THN' // legacy non-numeric
+  };
+
+  // Edit HANYA infoTerakhir -> field legacy (dpDisetujui & duplicate leasing) tidak ikut tersentuh dan lolos validasi!
+  const patchOnlyInfo = updHelpers.buildDirtyUpdatePayload(legacyOrig, {
+    ...legacyOrig,
+    infoTerakhir: 'Customer konfirmasi siap pelunasan'
+  });
+  assert.strictEqual(patchOnlyInfo.ok, true);
+  assert.deepStrictEqual(patchOnlyInfo.dirtyKeys, ['infoTerakhir']);
+  assert.strictEqual(Object.prototype.hasOwnProperty.call(patchOnlyInfo.payload, 'dpDisetujui'), false);
+  assert.strictEqual(Object.prototype.hasOwnProperty.call(patchOnlyInfo.payload, 'leasing2'), false);
+
+  // Edit leasing2 baru menjadi duplikat -> ditolak dengan error jelas
+  const dupNew = updHelpers.buildDirtyUpdatePayload({ ...legacyOrig, leasing2: '' }, {
+    ...legacyOrig,
+    leasing2: 'ACC'
+  });
+  assert.strictEqual(dupNew.ok, false);
+  assert.ok(dupNew.errors.leasing2);
+
+  // Switch KREDIT -> CASH -> flag creditToCashSwitch & bersihkan kolom kredit
+  const toCash = updHelpers.buildDirtyUpdatePayload(legacyOrig, {
+    ...legacyOrig,
+    metodeBayar: 'CASH'
+  });
+  assert.strictEqual(toCash.ok, true);
+  assert.strictEqual(toCash.creditToCashSwitch, true);
+  assert.strictEqual(toCash.payload.leasing, 'CASH');
+  assert.strictEqual(toCash.payload.dpDisetujui, '');
+  assert.strictEqual(toCash.payload.leasing2, '');
+});
+
 console.log('\nHasil: ' + passed + ' PASS, ' + failed + ' FAIL\n');
 if (failed > 0) process.exit(1);
