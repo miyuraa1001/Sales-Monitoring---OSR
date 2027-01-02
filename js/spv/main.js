@@ -561,24 +561,26 @@
     loadMaster: () => loadMaster()
   });
 
+  const openFilteredProgress = ({ scope = 'all', sales = '', period = null } = {}) => {
+    const p = period && period.month ? period : spvDashboardUI.getSelectedPeriod();
+    if ($('filterScope')) $('filterScope').value = scope;
+    if ($('filterSalesSpv')) $('filterSalesSpv').value = sales;
+    if ($('filterStatus')) $('filterStatus').value = '';
+    if ($('filterLeasingSpv')) $('filterLeasingSpv').value = '';
+    if ($('filterAreaSpv')) $('filterAreaSpv').value = '';
+    if ($('searchInput')) $('searchInput').value = '';
+    if ($('progressPeriod') && p.month && p.year) {
+      $('progressPeriod').value = p.month + '|' + p.year;
+    }
+    if (p.month && $('filterMonth')) $('filterMonth').value = p.month;
+    if ($('filterYearSpv')) $('filterYearSpv').value = p.year || '';
+    switchTab('progress');
+  };
+
   const spvDashboardUI = App.SpvDashboard.create(state, {
     isSpvRestricted,
     switchTab: tab => switchTab(tab),
-    openFilteredProgress: ({ scope = 'all', sales = '' } = {}) => {
-      const p = spvDashboardUI.getSelectedPeriod();
-      if ($('filterScope')) $('filterScope').value = scope;
-      if ($('filterSalesSpv')) $('filterSalesSpv').value = sales;
-      if ($('filterStatus')) $('filterStatus').value = '';
-      if ($('filterLeasingSpv')) $('filterLeasingSpv').value = '';
-      if ($('filterAreaSpv')) $('filterAreaSpv').value = '';
-      if ($('searchInput')) $('searchInput').value = '';
-      if ($('progressPeriod') && p.month && p.year) {
-        $('progressPeriod').value = p.month + '|' + p.year;
-      }
-      if (p.month && $('filterMonth')) $('filterMonth').value = p.month;
-      if ($('filterYearSpv')) $('filterYearSpv').value = p.year || '';
-      switchTab('progress');
-    }
+    openFilteredProgress
   });
 
   const teamUI = App.SpvTeam.create(state, {
@@ -586,7 +588,8 @@
     optionsFor,
     toast,
     loadMaster: () => loadMaster(),
-    saveDemoTeamSales
+    saveDemoTeamSales,
+    openFilteredProgress
   });
 
   const inputWizard = App.SpvInputWizard.create(state, {
@@ -675,6 +678,12 @@
         if (pm && $('filterMonth')) $('filterMonth').value = pm;
         if (py && $('filterYearSpv')) $('filterYearSpv').value = py;
       }
+      if ($('teamPeriod')) {
+        fillSelect($('teamPeriod'), periodOpts, {
+          noBlank: true,
+          selected: firstLoad ? defaultPeriod : ($('teamPeriod').value || defaultPeriod)
+        });
+      }
     }
     if ($('filterSalesSpv')) {
       const salesOpts = optionsFor('sales');
@@ -760,6 +769,8 @@
           state.dashLoading = false;
           inFlightDashPromise = null;
           spvDashboardUI.render();
+          if (state.tab === 'progress') progressUI.renderRows();
+          if (state.tab === 'team') teamUI.renderTeam();
         }
       }
     })();

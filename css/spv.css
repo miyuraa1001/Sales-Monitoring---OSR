@@ -1648,3 +1648,99 @@ body.is-embedded .main {
   .update-drawer { width: 100%; max-width: 100%; height: 100dvh; max-height: 100dvh; }
   .update-drawer-footer { grid-template-columns: 1fr 1.6fr; }
 }
+
+/* ==========================================================================
+   Accessible Redesign — Tim Saya (Sales Performance & Profile Management)
+   ========================================================================== */
+
+.spv-team-head { align-items: flex-start; flex-wrap: wrap; gap: 14px; margin-bottom: 16px; }
+.team-id-pill { margin-top: 8px; }
+.team-head-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.team-summary-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 16px;
+}
+.team-toolbar { margin-bottom: 12px; }
+.team-filter-pills { display: flex; flex-wrap: wrap; gap: 8px; }
+.team-pill-btn {
+  min-height: 44px;
+  padding: 8px 14px;
+  border-radius: 10px;
+  border: 1.5px solid #CBD5E1;
+  background: #FFFFFF;
+  color: #334155;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color .15s ease, background-color .15s ease, color .15s ease;
+}
+.team-pill-btn:hover { background: #F8FAFC; color: #0F172A; }
+.team-pill-btn.is-active {
+  border-color: #B91C1C;
+  background: #FEF2F2;
+  color: #B91C1C;
+  font-weight: 700;
+}
+.team-metric-sub { display: block; font-size: 11.5px; color: #64748B; font-weight: 500; margin-top: 2px; }
+.team-actions-row { display: inline-flex; align-items: center; justify-content: flex-end; gap: 6px; flex-wrap: nowrap; }
+.team-btn-act { min-height: 40px; padding: 7px 11px; font-size: 13.5px; font-weight: 600; border-radius: 8px; white-space: nowrap; }
+.team-btn-complete { color: #B91C1C; background: #FEF2F2; border-color: #FECACA; }
+.team-btn-complete:hover { background: #FEE2E2; border-color: #B91C1C; }
+
+/* Mobile Sales Performance Card */
+.team-mob-metrics {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.team-mob-metric-btn {
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  padding: 10px 6px;
+  min-height: 60px;
+  border-radius: 10px;
+  border: 1px solid #E2E8F0;
+  background: #F8FAFC;
+  cursor: pointer;
+  text-align: center;
+}
+.team-mob-metric-btn:hover { border-color: #CBD5E1; background: #F1F5F9; }
+.team-mob-metric-btn.is-os { border-color: #FECACA; background: #FEF2F2; }
+.team-mob-metric-lbl { font-size: 12px; font-weight: 600; color: #475569; }
+.team-mob-metric-val { font-size: 22px; font-weight: 700; color: #0F172A; font-variant-numeric: tabular-nums; line-height: 1.1; }
+.team-mob-metric-btn.is-os .team-mob-metric-val { color: #B91C1C; }
+.team-mob-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.team-mob-actions .btn { min-height: 44px; font-size: 14px; font-weight: 700; width: 100%; }
+
+/* Profile Detail Drawer */
+.team-profile-stack { display: flex; flex-direction: column; gap: 14px; }
+.team-profile-stack > * { flex: 0 0 auto; }
+.team-missing-box {
+  padding: 14px 16px;
+  border-radius: 10px;
+  background: #FFFBEB;
+  border: 1px solid #FCD34D;
+  color: #92400E;
+  font-size: 14px;
+  line-height: 1.45;
+}
+.team-missing-box strong { display: block; margin-bottom: 4px; color: #78350F; }
+.team-profile-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px 16px;
+}
+
+@media (max-width: 767px) {
+  .team-head-controls { width: 100%; flex-direction: column; align-items: stretch; }
+  .team-head-controls .btn { width: 100%; }
+  .team-filter-pills { width: 100%; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .team-profile-grid { grid-template-columns: 1fr; }
+}

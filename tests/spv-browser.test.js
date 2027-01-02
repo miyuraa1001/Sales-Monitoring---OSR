@@ -501,10 +501,103 @@ async function run() {
         fs.writeFileSync(path.join(shotDir, fname), Buffer.from(shot.data, 'base64'));
       }
     }
-    console.log('  [PASS] B8. Visual QA 5 Viewport (1440x900, 1024x768, 768x1024, 390x844, 360x800): 0 horizontal overflow');
+    console.log('  [PASS] B8. Visual QA 5 Viewport Update SPK (1440x900, 1024x768, 768x1024, 390x844, 360x800): 0 horizontal overflow');
+
+    // 6. Uji Menu Tim Saya (Summary Cards, Search/Filter, Profile Drawer, Edit Rename Lock, Drill-Down & 5 Viewport QA)
+    await cdp.send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+    await sleep(150);
+    await cdp.eval(`document.getElementById('tabTeam').click()`);
+    await sleep(300);
+
+    const teamCheck = await cdp.eval(`(() => {
+      const cntAll = document.getElementById('teamCountAll')?.textContent || '';
+      const cntInc = document.getElementById('teamCountIncomplete')?.textContent || '';
+      const periodOpts = document.getElementById('teamPeriod')?.options.length || 0;
+      const rows = document.querySelectorAll('#teamTableBody tr:not(.empty-row)').length;
+      return {
+        cntAll, cntInc, periodOpts, rows,
+        overflowDesktop: document.documentElement.scrollWidth > window.innerWidth
+      };
+    })()`);
+    assert.ok(Number(teamCheck.cntAll) > 0, 'Summary card Anggota Tim harus terisi: ' + teamCheck.cntAll);
+    assert.notStrictEqual(teamCheck.cntInc, '—');
+    assert.ok(teamCheck.periodOpts > 0, 'Dropdown periode Tim Saya harus terisi');
+    assert.ok(teamCheck.rows > 0, 'Tabel Tim Saya harus menampilkan anggota tim');
+    assert.strictEqual(teamCheck.overflowDesktop, false, 'Tim Saya Desktop tidak boleh overflow');
+
+    if (shotDir) {
+      const shotTeamDesk = await cdp.send('Page.captureScreenshot', { format: 'png' });
+      fs.writeFileSync(path.join(shotDir, 'qa_team_desktop_1440.png'), Buffer.from(shotTeamDesk.data, 'base64'));
+    }
+
+    // Buka Detail Profil Sales Drawer & cek tidak ada PIN/token, lalu klik Edit Profil -> cek Nama Sales & Tim/SF terkunci
+    const profRes = await cdp.eval(`(() => {
+      const nameBtn = document.querySelector('#teamTableBody .spv-sales-name-btn');
+      nameBtn.click();
+      const open = document.getElementById('salesProfileDrawer').open;
+      const txt = document.getElementById('profDrawerBody')?.textContent || '';
+      const hasSecret = /PIN|SESSION_SECRET|TOKEN/i.test(txt);
+      return { open, hasSecret };
+    })()`);
+    assert.strictEqual(profRes.open, true);
+    assert.strictEqual(profRes.hasSecret, false, 'Drawer profil tidak boleh menampilkan PIN/token');
+
+    if (shotDir) {
+      await sleep(150);
+      const shotProf = await cdp.send('Page.captureScreenshot', { format: 'png' });
+      fs.writeFileSync(path.join(shotDir, 'qa_team_profile_drawer.png'), Buffer.from(shotProf.data, 'base64'));
+    }
+
+    const editRes = await cdp.eval(`(() => {
+      document.getElementById('profEditBtn').click();
+      const modalOpen = document.getElementById('teamSalesModal').open;
+      const namaLocked = document.getElementById('teamSales_nama').disabled || document.getElementById('teamSales_nama').readOnly;
+      const teamLocked = document.getElementById('teamSales_team').disabled;
+      return { modalOpen, namaLocked, teamLocked };
+    })()`);
+    assert.strictEqual(editRes.modalOpen, true);
+    assert.strictEqual(editRes.namaLocked, true, 'Nama sales existing harus terkunci untuk SPV');
+    assert.strictEqual(editRes.teamLocked, true, 'Tim / SF harus terkunci untuk SPV');
+
+    if (shotDir) {
+      await sleep(150);
+      const shotEdit = await cdp.send('Page.captureScreenshot', { format: 'png' });
+      fs.writeFileSync(path.join(shotDir, 'qa_team_edit_drawer.png'), Buffer.from(shotEdit.data, 'base64'));
+    }
+
+    // Uji dialog "Perubahan belum disimpan" pada Edit Sales Drawer
+    const teamDiscard = await cdp.eval(`(() => {
+      const npk = document.getElementById('teamSales_npk');
+      npk.value = '009876';
+      npk.dispatchEvent(new Event('input', { bubbles: true }));
+      document.getElementById('closeTeamModal').click();
+      const discardOpen = document.getElementById('discardTeamModal').open;
+      document.getElementById('confirmDiscardTeamBtn').click();
+      return { discardOpen, closed: !document.getElementById('teamSalesModal').open };
+    })()`);
+    assert.strictEqual(teamDiscard.discardOpen, true);
+    assert.strictEqual(teamDiscard.closed, true);
+    console.log('  [PASS] B9. Tim Saya: Summary Cards, Detail Profil Drawer, Rename Lock & Discard Dialog');
+
+    // Visual QA Tim Saya pada 5 Viewport + Screenshot Mobile 390x844
+    for (const [w, h, isMob] of viewports) {
+      await cdp.send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: isMob ? 2 : 1, mobile: isMob });
+      await sleep(180);
+      const vpTeam = await cdp.eval(`({
+        overflow: document.documentElement.scrollWidth > window.innerWidth,
+        bottomNavVisible: !document.getElementById('mobileBottomNav').hidden
+      })`);
+      assert.strictEqual(vpTeam.overflow, false, `Overflow horizontal di Tim Saya ${w}x${h}`);
+      if (isMob) assert.strictEqual(vpTeam.bottomNavVisible, true, `Bottom nav harus tampil di Tim Saya ${w}x${h}`);
+      if (shotDir && w === 390 && h === 844) {
+        const shotTeamMob = await cdp.send('Page.captureScreenshot', { format: 'png' });
+        fs.writeFileSync(path.join(shotDir, 'qa_team_mobile_390.png'), Buffer.from(shotTeamMob.data, 'base64'));
+      }
+    }
+    console.log('  [PASS] B10. Final Visual QA 5 Viewport Tim Saya (1440, 1024, 768, 390, 360px): 0 horizontal overflow');
 
     assert.strictEqual(cdp.exceptions.length, 0, 'Terdapat JS Exception selama pengujian: ' + cdp.exceptions.join('; '));
-    console.log('\nHasil Browser Integration Test: 8 PASS, 0 FAIL\n');
+    console.log('\nHasil Browser Integration Test: 10 PASS, 0 FAIL\n');
   } finally {
     if (cdp) cdp.close();
     try { chrome.kill(); } catch (_) {}
