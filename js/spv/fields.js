@@ -159,6 +159,24 @@
     return { bulan, tahun: year, label: pretty + ' ' + year };
   }
 
+  function formatDateIndonesian(value) {
+    const str = textValue(value);
+    if (!str) return '';
+    let day = 0, mIdx = 0, year = 0;
+    const iso = /^(\d{4})-(\d{2})-(\d{2})$/.exec(str);
+    if (iso) {
+      year = Number(iso[1]); mIdx = Number(iso[2]); day = Number(iso[3]);
+    } else {
+      const dm = /^(\d{1,2})\/(\d{1,2})(?:\/(\d{4}))?$/.exec(str);
+      if (!dm) return str;
+      day = Number(dm[1]); mIdx = Number(dm[2]); year = Number(dm[3] || nowJakarta().year);
+    }
+    if (mIdx < 1 || mIdx > 12 || day < 1 || year < 1000) return str;
+    const bulan = MONTHS[mIdx - 1];
+    const pretty = bulan.charAt(0) + bulan.slice(1).toLowerCase();
+    return day + ' ' + pretty + ' ' + year;
+  }
+
   function statusValue(value) {
     return String(value ?? '').trim().toUpperCase();
   }
@@ -355,6 +373,7 @@
     isoToDDMMYYYY,
     ddmmToIso,
     derivePeriodFromDate,
+    formatDateIndonesian,
     statusValue,
     shortDate,
     formatDateForEdit,

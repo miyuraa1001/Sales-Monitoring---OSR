@@ -7,6 +7,7 @@
 
   const App = (global.App = global.App || {});
   const {
+    MONTHS,
     STATUSES,
     YEARS,
     DEMO_MODE,
@@ -767,6 +768,9 @@
       teamUI.renderTeam();
     } catch (error) {
       state.masterReady = false;
+      state.dashLoading = false;
+      state.dashError = 'Gagal memuat data master: ' + error.message;
+      spvDashboardUI.render();
       setConnection('error', 'Gagal memuat master.', error.message, true);
       if (state.tab === 'progress') {
         state.rows = [];

@@ -191,6 +191,7 @@
     todayYYYYMMDD,
     isoToDDMMYYYY,
     derivePeriodFromDate,
+    formatDateIndonesian,
     statusValue,
     parseRupiah,
     formatRupiahDisplay,
@@ -308,6 +309,16 @@
         pill.id = 'wizardPeriodPill';
         tglWrap.insertBefore(pill, $('create_tgl_error'));
       }
+      // Tambahkan pill format tanggal Indonesia di bawah Tanggal Approve & Tanggal DO
+      [['create_tglApprove', 'wizardApproveDatePill'], ['create_tglDo', 'wizardDoDatePill']].forEach(([inpId, pillId]) => {
+        const wrap = $(inpId) && $(inpId).closest('.field');
+        if (wrap && !$(pillId)) {
+          const pill = node('span', 'wizard-period-pill');
+          pill.id = pillId;
+          pill.hidden = true;
+          wrap.insertBefore(pill, $(inpId + '_error'));
+        }
+      });
       populateNikDatalist();
     }
 
@@ -363,15 +374,31 @@
       const pill = $('wizardPeriodPill');
       if (!tglEl || !bulanEl) return;
       const derived = derivePeriodFromDate(tglEl.value);
+      const idDate = formatDateIndonesian(tglEl.value);
       if (derived) {
         bulanEl.value = derived.bulan;
         if (pill) {
-          pill.textContent = 'Periode otomatis: ' + derived.label;
+          pill.textContent = (idDate ? idDate + ' · ' : '') + 'Periode: ' + derived.label;
           pill.hidden = false;
         }
       } else {
         if (pill) pill.hidden = true;
       }
+    }
+
+    function syncStep3DatePills() {
+      [['create_tglApprove', 'wizardApproveDatePill'], ['create_tglDo', 'wizardDoDatePill']].forEach(([inpId, pillId]) => {
+        const inp = $(inpId);
+        const pill = $(pillId);
+        if (!inp || !pill) return;
+        const formatted = formatDateIndonesian(inp.value);
+        if (formatted) {
+          pill.textContent = 'Tanggal terpilih: ' + formatted;
+          pill.hidden = false;
+        } else {
+          pill.hidden = true;
+        }
+      });
     }
 
     function syncPaymentCards(method, fromUser = false) {
@@ -470,6 +497,7 @@
           clearFieldError('tglDo');
         }
       }
+      syncStep3DatePills();
       if (currentStep === 3) renderReview();
     }
 
@@ -479,7 +507,7 @@
       const d = collectFormData();
       const isCash = statusValue(d.metodeBayar) === 'CASH';
       const derived = derivePeriodFromDate(d.tgl);
-      const tglText = d.tgl ? (isoToDDMMYYYY(d.tgl) + (derived ? ' (' + derived.label + ')' : '')) : '—';
+      const tglText = d.tgl ? (formatDateIndonesian(d.tgl) + (derived ? ' (' + derived.label + ')' : '')) : '—';
       const unitText = [d.tipe, d.varian, d.warna, d.nik ? 'NIK ' + d.nik : ''].filter(Boolean).join(' · ') || '—';
 
       const resolveLeasingLabel = (val, oth) => {
@@ -527,7 +555,7 @@
         ['Rencana DO', d.planDo || '—']
       ];
       if (statusValue(d.status) === 'DO') {
-        statusItems.push(['Tanggal DO Aktual', d.tglDo ? isoToDDMMYYYY(d.tglDo) : 'Belum diisi']);
+        statusItems.push(['Tanggal DO Aktual', d.tglDo ? formatDateIndonesian(d.tglDo) : 'Belum diisi']);
       }
 
       container.replaceChildren(
@@ -859,9 +887,14 @@
       if ($('create_proses')) {
         $('create_proses').addEventListener('change', () => syncStatusConditionals(false));
       }
-      ['statusUnit', 'planDo', 'tglDo'].forEach(name => {
+      ['statusUnit', 'planDo', 'tglDo', 'tglApprove'].forEach(name => {
         const el = $('create_' + name);
-        if (el) el.addEventListener('change', () => { if (currentStep === 3) renderReview(); });
+        if (el) {
+          el.addEventListener('change', () => {
+            syncStep3DatePills();
+            if (currentStep === 3) renderReview();
+          });
+        }
       });
 
       // Success & Error actions
@@ -902,7 +935,7 @@
       if ($('confirmLeaveFormBtn')) {
         $('confirmLeaveFormBtn').addEventListener('click', () => {
           const cb = pendingLeaveCallback;
-          dirty = false;
+          reset();
           closeLeave();
           if (typeof cb === 'function') cb();
         });
