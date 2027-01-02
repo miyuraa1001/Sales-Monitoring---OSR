@@ -39,6 +39,7 @@
   <script defer src="js/spv/dashboard-ui.js"></script>
   <script defer src="js/spv/update-helpers.js"></script>
   <script defer src="js/spv/progress-ui.js"></script>
+  <script defer src="js/spv/team-helpers.js"></script>
   <script defer src="js/spv/team-ui.js"></script>
   <script defer src="js/spv/main.js"></script>
 </head>
@@ -629,55 +630,97 @@
     </section>
 
     <section id="panelTeam" role="tabpanel" aria-labelledby="tabTeam" hidden>
-      <div class="page-head">
+      <div class="page-head spv-team-head">
         <div>
-          <h2 class="page-title">Kelola Tim Sales</h2>
-          <p id="teamPanelDesc" class="page-description">Tambah anggota sales baru atau lengkapi data NPK, tanggal masuk, area, dan grade tim Anda.</p>
+          <h2 class="page-title">Tim Saya</h2>
+          <p id="teamPanelDesc" class="page-description">Pantau performa dan kelengkapan data anggota tim.</p>
+          <span id="teamIdentityPill" class="update-team-badge team-id-pill" hidden></span>
         </div>
-        <button type="button" id="addTeamSalesBtn" class="btn btn-primary" disabled>
-          <i data-lucide="user-plus" aria-hidden="true"></i><span>Tambah Sales</span>
+        <div class="team-head-controls">
+          <div class="spv-period-picker update-period-picker">
+            <i data-lucide="calendar" class="spv-period-icon" aria-hidden="true"></i>
+            <label for="teamPeriod" class="sr-only">Pilih periode performa tim</label>
+            <select id="teamPeriod" class="field-control spv-period-select"></select>
+          </div>
+          <button type="button" id="addTeamSalesBtn" class="btn btn-primary wizard-btn-lg" disabled>
+            <i data-lucide="user-plus" aria-hidden="true"></i><span>Tambah Sales</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- 2 Interactive Summary Cards -->
+      <div id="teamSummaryCards" class="team-summary-grid" role="group" aria-label="Ringkasan anggota tim">
+        <button type="button" class="update-qf-card is-active" data-team-filter="all" aria-pressed="true">
+          <span class="qf-label">Anggota Tim</span>
+          <strong id="teamCountAll" class="qf-count">—</strong>
+        </button>
+        <button type="button" class="update-qf-card is-aged-tint" data-team-filter="incomplete" aria-pressed="false">
+          <span class="qf-label">Profil Belum Lengkap</span>
+          <strong id="teamCountIncomplete" class="qf-count">—</strong>
         </button>
       </div>
 
-      <div class="card filter-bar" aria-label="Filter data sales tim">
-        <div id="teamFilterSfWrap" class="field" hidden>
-          <label class="field-label" for="teamFilterSf">Team / SF</label>
-          <select class="field-control" id="teamFilterSf"></select>
+      <!-- Search + Filter + Sort + Refresh -->
+      <div class="update-search-bar" role="search" aria-label="Cari anggota tim sales">
+        <span class="update-search-icon" aria-hidden="true"><i data-lucide="search"></i></span>
+        <label for="teamSearchInput" class="sr-only">Cari nama sales, NPK, atau area</label>
+        <input id="teamSearchInput" type="search" class="field-control update-search-input" placeholder="Cari nama sales, NPK, atau area" autocomplete="off">
+      </div>
+
+      <div class="update-toolbar team-toolbar">
+        <div class="team-filter-pills" role="group" aria-label="Filter kelengkapan profil">
+          <button type="button" class="team-pill-btn is-active" data-team-pill="all" aria-pressed="true">Semua Sales</button>
+          <button type="button" class="team-pill-btn" data-team-pill="incomplete" aria-pressed="false">Profil Belum Lengkap</button>
         </div>
-        <div class="field filter-search">
-          <label class="field-label" for="teamSearchInput">Cari Sales</label>
-          <div class="search-wrap">
-            <span class="search-icon"><i data-lucide="search" aria-hidden="true"></i></span>
-            <input id="teamSearchInput" type="search" class="field-control" placeholder="Nama sales, NPK, atau area">
+        <div class="update-toolbar-right">
+          <div id="teamFilterSfWrap" class="team-sf-inline" hidden>
+            <label class="sr-only" for="teamFilterSf">Team / SF</label>
+            <select class="field-control update-sort-select" id="teamFilterSf"></select>
           </div>
-        </div>
-        <div class="filter-refresh">
-          <button type="button" id="refreshTeamBtn" class="btn btn-secondary">
+          <div class="update-sort-wrap">
+            <label for="teamSortSelect" class="sr-only">Urutkan sales</label>
+            <select id="teamSortSelect" class="field-control update-sort-select" aria-label="Urutkan sales">
+              <option value="name_asc">Nama A–Z</option>
+              <option value="spk_desc">SPK terbanyak</option>
+              <option value="do_desc">DO terbanyak</option>
+              <option value="os_desc">Outstanding terbanyak</option>
+              <option value="incomplete_first">Profil belum lengkap</option>
+            </select>
+          </div>
+          <button type="button" id="refreshTeamBtn" class="btn btn-secondary update-tool-btn">
             <i data-lucide="refresh-cw" aria-hidden="true"></i><span>Muat ulang</span>
           </button>
         </div>
       </div>
 
-      <div class="table-meta">
-        <p id="teamResultCount" aria-live="polite">Memuat data tim…</p>
-        <p id="teamIncompleteNote" aria-live="polite"></p>
+      <p id="teamHistoricalNotice" class="spv-hist-notice" hidden></p>
+
+      <div class="table-meta update-result-bar">
+        <p id="teamResultCount" aria-live="polite">Sedang memuat data tim...</p>
+        <p id="teamIncompleteNote" class="update-filter-summary" aria-live="polite"></p>
       </div>
 
-      <div class="card table-wrap">
-        <table id="teamTable" aria-label="Daftar sales tim" role="table">
+      <!-- Desktop Table (8 columns) -->
+      <div id="teamDesktopWrap" class="card table-wrap update-desktop-wrap">
+        <table id="teamTable" aria-label="Daftar performa dan profil sales tim" role="table">
           <thead role="rowgroup">
             <tr role="row">
               <th scope="col" role="columnheader">Nama Sales</th>
-              <th scope="col" role="columnheader">Team / SF</th>
-              <th scope="col" role="columnheader">Grade &amp; Area</th>
-              <th scope="col" role="columnheader">NPK</th>
-              <th scope="col" role="columnheader">Tgl Masuk</th>
+              <th scope="col" role="columnheader">Area / SSP</th>
+              <th scope="col" role="columnheader">Grade</th>
+              <th scope="col" role="columnheader" class="th-right">SPK</th>
+              <th scope="col" role="columnheader" class="th-right">DO</th>
+              <th scope="col" role="columnheader" class="th-right">Belum DO</th>
+              <th scope="col" role="columnheader">Profil</th>
               <th scope="col" role="columnheader" class="th-right">Aksi</th>
             </tr>
           </thead>
           <tbody id="teamTableBody" role="rowgroup"></tbody>
         </table>
       </div>
+
+      <!-- Mobile Vertical Card List (< 900px) -->
+      <div id="teamMobileList" class="update-mobile-list" aria-label="Daftar sales tim versi mobile"></div>
     </section>
   </main>
 
@@ -816,54 +859,106 @@
     </div>
   </dialog>
 
-  <dialog id="teamSalesModal" class="modal" aria-labelledby="teamModalTitle">
+  <!-- Detail Profil Sales Slide-Over Drawer -->
+  <dialog id="salesProfileDrawer" class="modal update-drawer" aria-labelledby="profDrawerName">
     <div class="modal-head">
       <div class="min-w-0">
-        <h2 id="teamModalTitle" class="modal-title">Edit Info Sales</h2>
-        <p id="teamModalContext" class="modal-context">Perubahan langsung tersimpan ke Master Data cabang.</p>
+        <h2 id="profDrawerName" class="modal-title">Detail Profil Sales</h2>
+        <p id="profDrawerSub" class="modal-context">—</p>
+      </div>
+      <button type="button" id="closeProfDrawer" class="icon-button" aria-label="Tutup detail profil sales">
+        <i data-lucide="x" aria-hidden="true"></i>
+      </button>
+    </div>
+    <div class="modal-scroll update-drawer-scroll">
+      <div id="profDrawerBody" class="team-profile-stack"></div>
+    </div>
+    <div class="modal-footer update-drawer-footer">
+      <button type="button" id="profViewSpkBtn" class="btn btn-secondary wizard-btn-lg">
+        <i data-lucide="clipboard-check" aria-hidden="true"></i><span>Lihat SPK</span>
+      </button>
+      <button type="button" id="profEditBtn" class="btn btn-primary wizard-btn-lg">
+        <i data-lucide="pencil" aria-hidden="true"></i><span id="profEditBtnLabel">Edit Profil</span>
+      </button>
+    </div>
+  </dialog>
+
+  <!-- Tambah / Edit Sales Slide-Over Drawer -->
+  <dialog id="teamSalesModal" class="modal update-drawer" aria-labelledby="teamModalTitle">
+    <div class="modal-head">
+      <div class="min-w-0">
+        <h2 id="teamModalTitle" class="modal-title">Edit Profil Sales</h2>
+        <p id="teamModalContext" class="modal-context">Perubahan tersimpan ke Master Data cabang.</p>
       </div>
       <button type="button" id="closeTeamModal" class="icon-button" aria-label="Tutup panel sales">
         <i data-lucide="x" aria-hidden="true"></i>
       </button>
     </div>
-    <form id="teamSalesForm" class="modal-form" autocomplete="off">
-      <div class="modal-scroll">
+    <form id="teamSalesForm" class="modal-form" autocomplete="off" novalidate>
+      <div class="modal-scroll update-drawer-scroll">
         <div id="teamModalError" class="modal-errors" role="alert" hidden></div>
-        <div class="field-grid">
-          <div class="field field-wide">
-            <label class="field-label" for="teamSales_nama">Nama Sales <span class="required">*</span></label>
-            <input id="teamSales_nama" name="nama" type="text" class="field-control" required placeholder="Nama lengkap sales">
-          </div>
-          <div class="field">
-            <label class="field-label" for="teamSales_team">Team / SF <span class="required">*</span></label>
-            <select id="teamSales_team" name="team" class="field-control" required></select>
-          </div>
-          <div class="field">
-            <label class="field-label" for="teamSales_grade">Grade <span class="required">*</span></label>
-            <select id="teamSales_grade" name="grade" class="field-control" required></select>
-          </div>
-          <div class="field">
-            <label class="field-label" for="teamSales_area">Area / SSP <span class="required">*</span></label>
-            <select id="teamSales_area" name="area" class="field-control" required></select>
-          </div>
-          <div class="field">
-            <label class="field-label" for="teamSales_npk">NPK</label>
-            <input id="teamSales_npk" name="npk" type="text" inputmode="numeric" class="field-control" placeholder="Nomor pokok karyawan">
-          </div>
-          <div class="field field-wide">
-            <label class="field-label" for="teamSales_tglMasuk">Tanggal Masuk</label>
-            <input id="teamSales_tglMasuk" name="tglMasuk" type="date" class="field-control">
-            <span class="field-help">Lengkapi tanggal mulai bergabung sales untuk kebutuhan OSR People.</span>
-          </div>
+        <div id="teamModalErrorActions" class="update-error-actions" hidden>
+          <button type="button" id="teamRetryBtn" class="btn btn-primary btn-sm">Coba Lagi</button>
+          <button type="button" id="teamVerifyBtn" class="btn btn-secondary btn-sm" hidden>Verifikasi Data</button>
         </div>
+        <section class="update-section-card">
+          <div class="wizard-field-grid">
+            <div class="field field-wide">
+              <label class="field-label" for="teamSales_nama">Nama Sales <span class="required">*</span></label>
+              <input id="teamSales_nama" name="nama" type="text" class="field-control" required placeholder="Nama lengkap sales">
+              <span id="teamSales_nama_help" class="field-help">Pastikan nama sesuai data resmi cabang.</span>
+            </div>
+            <div class="field">
+              <label class="field-label" for="teamSales_team">Tim / SF <span class="required">*</span></label>
+              <select id="teamSales_team" name="team" class="field-control" required></select>
+            </div>
+            <div class="field">
+              <label class="field-label" for="teamSales_grade">Grade <span class="required">*</span></label>
+              <select id="teamSales_grade" name="grade" class="field-control" required></select>
+            </div>
+            <div class="field field-wide">
+              <label class="field-label" for="teamSales_area">Area / SSP <span class="required">*</span></label>
+              <select id="teamSales_area" name="area" class="field-control" required></select>
+            </div>
+            <div class="field">
+              <label class="field-label" for="teamSales_npk">NPK</label>
+              <input id="teamSales_npk" name="npk" type="text" inputmode="numeric" class="field-control" placeholder="Contoh: 012345">
+              <span id="teamSales_npk_help" class="field-help">Disimpan sebagai teks (angka 0 di depan tetap terjaga).</span>
+            </div>
+            <div class="field">
+              <label class="field-label" for="teamSales_tglMasuk">Tanggal Masuk</label>
+              <input id="teamSales_tglMasuk" name="tglMasuk" type="date" class="field-control">
+              <span id="teamJoinDatePill" class="wizard-period-pill" hidden></span>
+              <span class="field-help">Isi tanggal mulai bergabung sales yang sebenarnya.</span>
+            </div>
+          </div>
+        </section>
       </div>
-      <div class="modal-footer">
-        <button type="button" id="cancelTeamModal" class="btn btn-secondary">Batal</button>
-        <button type="submit" id="submitTeamSales" class="btn btn-primary">
+      <div class="modal-footer update-drawer-footer">
+        <button type="button" id="cancelTeamModal" class="btn btn-secondary wizard-btn-lg">Batal</button>
+        <button type="submit" id="submitTeamSales" class="btn btn-primary wizard-btn-lg">
           <i data-lucide="save" aria-hidden="true"></i><span>Simpan Data Sales</span>
         </button>
       </div>
     </form>
+  </dialog>
+
+  <dialog id="discardTeamModal" class="sales-summary-dialog" aria-labelledby="discardTeamTitle">
+    <div class="sales-sum-head">
+      <div class="min-w-0">
+        <h2 id="discardTeamTitle" class="sales-sum-title">Perubahan belum disimpan</h2>
+        <p class="sales-sum-meta">Data sales yang Anda ubah belum disimpan.</p>
+      </div>
+      <button type="button" id="closeDiscardTeamModal" class="icon-button" aria-label="Tutup dialog">
+        <i data-lucide="x" aria-hidden="true"></i>
+      </button>
+    </div>
+    <div class="sales-sum-body">
+      <div class="wizard-leave-actions">
+        <button type="button" id="stayTeamBtn" class="btn btn-secondary wizard-btn-lg">Tetap di Form</button>
+        <button type="button" id="confirmDiscardTeamBtn" class="btn btn-primary wizard-btn-lg">Buang Perubahan</button>
+      </div>
+    </div>
   </dialog>
 
   <dialog id="salesSummaryModal" class="sales-summary-dialog" aria-labelledby="salesSumTitle">

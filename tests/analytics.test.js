@@ -631,5 +631,90 @@ test('20. Update SPK Dirty-Field Preservation: Data Legacy Aman & Validasi Konfl
   assert.strictEqual(toCash.payload.leasing2, '');
 });
 
+const teamHelpers = require('../js/spv/team-helpers.js');
+
+test('21. Tim Saya Helpers: Kelengkapan Profil (Target Kosong ≠ Tidak Lengkap), Masa Kerja, KPI & Sorting', () => {
+  const fullSales = { nama: 'Andre', team: 'TEAM MUNASIR', grade: 'S2', area: 'NATAR', npk: '001234', tglMasuk: '2023-10-01', targetSpk: 0, targetDo: '' };
+  const incSales = { nama: 'Yeyen', team: 'TEAM MUNASIR', grade: 'S1', area: '', npk: '(kosong)', tglMasuk: '', targetSpk: 10, targetDo: 8 };
+
+  const pFull = teamHelpers.evaluateProfileCompleteness(fullSales);
+  assert.strictEqual(pFull.complete, true); // Target 0/kosong TIDAK membuat profil tidak lengkap
+  assert.strictEqual(pFull.missing.length, 0);
+
+  const pInc = teamHelpers.evaluateProfileCompleteness(incSales);
+  assert.strictEqual(pInc.complete, false);
+  assert.deepStrictEqual(pInc.missing, ['Area / SSP', 'NPK', 'Tanggal Masuk']);
+
+  assert.strictEqual(teamHelpers.formatTenure('2023-10-01', new Date(Date.UTC(2027, 0, 2))), '3 tahun 3 bulan');
+  assert.strictEqual(teamHelpers.normalizeTarget(0), null);
+  assert.strictEqual(teamHelpers.normalizeTarget(''), null);
+  assert.strictEqual(teamHelpers.normalizeTarget(12), 12);
+
+  // Sinkronisasi KPI individual + periode historis tidak mengasumsikan target master terkini
+  const dashStub = {
+    isOfficialSpkInPeriod: r => ['VALID', 'APPROVE', 'DO'].includes(r.status) && r.bulan === 'JANUARI',
+    isDoInPeriod: r => r.status === 'DO' && r.bulan === 'JANUARI',
+    isActiveOutstanding: r => ['PENDING', 'VALID', 'APPROVE'].includes(r.status)
+  };
+  const rows = [
+    { sales: 'Andre', status: 'VALID', bulan: 'DESEMBER' }, // carry-over O/S
+    { sales: 'Andre', status: 'APPROVE', bulan: 'DESEMBER' }, // carry-over O/S
+    { sales: 'Yeyen', status: 'DO', bulan: 'JANUARI' }
+  ];
+  const histMetrics = teamHelpers.computeSalesMetrics([fullSales, incSales], rows, { month: 'DESEMBER', year: '2026' }, dashStub, { isCurrentPeriod: false });
+  assert.strictEqual(histMetrics[1].targetSpk, null); // tidak pakai target master untuk periode historis
+  assert.strictEqual(histMetrics[1].targetIsHistoricalMissing, true);
+
+  const curMetrics = teamHelpers.computeSalesMetrics([fullSales, incSales], rows, { month: 'JANUARI', year: '2027' }, dashStub, { isCurrentPeriod: true });
+  assert.strictEqual(curMetrics[0].os, 2);
+  assert.strictEqual(curMetrics[1].spk, 1);
+  assert.strictEqual(curMetrics[1].doCount, 1);
+
+  const byOs = teamHelpers.sortTeamSales(curMetrics, 'os_desc');
+  assert.strictEqual(byOs[0].sales.nama, 'Andre');
+  const byInc = teamHelpers.sortTeamSales(curMetrics, 'incomplete_first');
+  assert.strictEqual(byInc[0].sales.nama, 'Yeyen');
+});
+
+test('22. Tim Saya Validation: Leading-Zero NPK, Anti Duplikasi, Rename Lock & Isolasi Tim SPV', () => {
+  const existing = [
+    { nama: 'Andre', team: 'TEAM MUNASIR', grade: 'S2', area: 'NATAR', npk: '001234', tglMasuk: '2023-10-01' }
+  ];
+
+  // Duplikasi nama beda kapitalisasi/spasi ditolak
+  const dupN = teamHelpers.validateTeamSalesInput(
+    { nama: '  ANDRE ', team: 'TEAM MUNASIR', grade: 'S2', area: 'NATAR', npk: '009999', tglMasuk: '' },
+    existing,
+    { lockedTeamSf: 'TEAM MUNASIR' }
+  );
+  assert.strictEqual(dupN.ok, false);
+
+  // Duplikasi NPK ditolak
+  const dupNpk = teamHelpers.validateTeamSalesInput(
+    { nama: 'Budi Baru', team: 'TEAM MUNASIR', grade: 'S1', area: 'A.YANI', npk: '001234', tglMasuk: '' },
+    existing,
+    { lockedTeamSf: 'TEAM MUNASIR' }
+  );
+  assert.strictEqual(dupNpk.ok, false);
+
+  // Rename sales existing ditolak untuk SPV (relational key protection)
+  const renameBlocked = teamHelpers.validateTeamSalesInput(
+    { nama: 'Andre Renamed', team: 'TEAM MUNASIR', grade: 'S2', area: 'NATAR', npk: '001234', tglMasuk: '2023-10-01' },
+    existing,
+    { originalNama: 'Andre', lockedTeamSf: 'TEAM MUNASIR', lockRename: true }
+  );
+  assert.strictEqual(renameBlocked.ok, false);
+
+  // Tambah sales baru mempertahankan leading zero NPK & mengunci TEAM_SF SPV
+  const validNew = teamHelpers.validateTeamSalesInput(
+    { nama: 'Rina Baru', team: 'TEAM LAIN', grade: 'S1', area: 'KALIANDA', npk: '005678', tglMasuk: '2026-10-01' },
+    existing,
+    { lockedTeamSf: 'TEAM MUNASIR' }
+  );
+  assert.strictEqual(validNew.ok, true);
+  assert.strictEqual(validNew.payload.team, 'TEAM MUNASIR');
+  assert.strictEqual(validNew.payload.npk, '005678');
+});
+
 console.log('\nHasil: ' + passed + ' PASS, ' + failed + ' FAIL\n');
 if (failed > 0) process.exit(1);

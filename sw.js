@@ -8,7 +8,7 @@
  */
 'use strict';
 
-const CACHE_VERSION = 'sales-osr-static-v11';
+const CACHE_VERSION = 'sales-osr-static-v12';
 
 const PRECACHE_ASSETS = [
   '/manifest.webmanifest',
