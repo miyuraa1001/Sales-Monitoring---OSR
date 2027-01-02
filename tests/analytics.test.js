@@ -377,5 +377,64 @@ test('15. SPV Beranda & Update SPK Sync: READY STOCK alias, Carry-over Januari 2
   assert.strictEqual(resJan.pricing.mscp, null); // Belum ada DO kredit -> null ("—")
 });
 
+test('16. Regression Audit TEAM MUNASIR Jan 2027 (Sintetis): 15 Belum DO, 4 Siap DO, 13 Aging >14 hr, Andre 3 O/S', () => {
+  const munasirSales = [
+    { nama: 'Andre', team: 'TEAM MUNASIR', grade: 'S2', area: 'NATAR', targetSpk: 4, targetDo: 3 },
+    { nama: 'Anisa', team: 'TEAM MUNASIR', grade: 'S2', area: 'NATAR', targetSpk: 4, targetDo: 3 },
+    { nama: 'Irul', team: 'TEAM MUNASIR', grade: 'S1', area: 'NATAR', targetSpk: 3, targetDo: 2 },
+    { nama: 'Joko', team: 'TEAM MUNASIR', grade: 'S1', area: 'KALIANDA', targetSpk: 3, targetDo: 2 }
+  ];
+  const synthRows = [
+    // 3 O/S milik Andre (1 PENDING + APPROVE + READY STOCK, 1 APPROVE + READY, 1 VALID + SURVEY; semua >14 hari)
+    { idSpk: 'S1', namaCustomer: 'C1', sales: 'Andre', sf: 'TEAM MUNASIR', area: 'NATAR', status: 'PENDING', proses: 'APPROVE', statusUnit: 'READY STOCK', leasing: 'ACC', tgl: '05/12/2026', bulan: 'DESEMBER', tahun: '2026' },
+    { idSpk: 'S2', namaCustomer: 'C2', sales: 'Andre', sf: 'TEAM MUNASIR', area: 'NATAR', status: 'APPROVE', proses: 'APPROVE', statusUnit: 'READY', leasing: 'ADIRA', tgl: '07/12/2026', bulan: 'DESEMBER', tahun: '2026' },
+    { idSpk: 'S3', namaCustomer: 'C3', sales: 'Andre', sf: 'TEAM MUNASIR', area: 'NATAR', status: 'VALID', proses: 'SURVEY', statusUnit: 'INDEN', leasing: 'ACC', tgl: '10/12/2026', bulan: 'DESEMBER', tahun: '2026' },
+    // 2 Siap DO lagi (total 4 Siap DO)
+    { idSpk: 'S4', namaCustomer: 'C4', sales: 'Anisa', sf: 'TEAM MUNASIR', area: 'NATAR', status: 'VALID', proses: 'APPROVE', statusUnit: 'READY STOCK', leasing: 'ACC', tgl: '08/12/2026', bulan: 'DESEMBER', tahun: '2026' },
+    { idSpk: 'S5', namaCustomer: 'C5', sales: 'Irul', sf: 'TEAM MUNASIR', area: 'NATAR', status: 'APPROVE', proses: 'APPROVE', statusUnit: 'READY', leasing: 'BCA', tgl: '11/12/2026', bulan: 'DESEMBER', tahun: '2026' },
+    // 8 O/S lainnya (>14 hari -> total 13 aged)
+    ...Array.from({ length: 8 }, (_, idx) => ({
+      idSpk: 'SA' + idx, namaCustomer: 'Aged ' + idx, sales: idx % 2 === 0 ? 'Irul' : 'Joko',
+      sf: 'TEAM MUNASIR', area: idx % 2 === 0 ? 'NATAR' : 'KALIANDA',
+      status: 'VALID', proses: 'SURVEY', statusUnit: 'INDEN', leasing: 'ACC',
+      tgl: '12/12/2026', bulan: 'DESEMBER', tahun: '2026'
+    })),
+    // 2 O/S baru (<=14 hari -> total 15 Belum DO)
+    { idSpk: 'SN1', namaCustomer: 'New 1', sales: 'Anisa', sf: 'TEAM MUNASIR', area: 'NATAR', status: 'VALID', proses: 'SURVEY', statusUnit: 'INDEN', leasing: 'ACC', tgl: '26/12/2026', bulan: 'DESEMBER', tahun: '2026' },
+    { idSpk: 'SN2', namaCustomer: 'New 2', sales: 'Joko', sf: 'TEAM MUNASIR', area: 'KALIANDA', status: 'PENDING', proses: 'PENGAJUAN', statusUnit: 'INDEN', leasing: 'ADIRA', tgl: '28/12/2026', bulan: 'DESEMBER', tahun: '2026' },
+    // 2 DO Desember tanpa TGL_DO eksplisit & 1 CANCEL (tidak masuk Jan 2027)
+    { idSpk: 'SD1', namaCustomer: 'Do Dec', sales: 'Andre', sf: 'TEAM MUNASIR', area: 'NATAR', status: 'DO', leasing: 'ACC', tgl: '15/12/2026', bulan: 'DESEMBER', tahun: '2026', tglDo: '' },
+    { idSpk: 'SC1', namaCustomer: 'Cancel Dec', sales: 'Andre', sf: 'TEAM MUNASIR', area: 'NATAR', status: 'CANCEL', leasing: 'ACC', tgl: '16/12/2026', bulan: 'DESEMBER', tahun: '2026' }
+  ];
+
+  const jan = analytics.calculateDashboard(
+    synthRows,
+    munasirSales,
+    { month: 'JANUARI', year: '2027', area: 'ALL' },
+    { mscpTargetPct: 60, agingThresholdDays: 14 },
+    { referenceDate: '2027-01-02' }
+  );
+  assert.strictEqual(jan.totals.spk, 0);
+  assert.strictEqual(jan.totals.do, 0);
+  assert.strictEqual(jan.totals.os, 15);
+  assert.strictEqual(jan.totals.osCarryOver, 15);
+  assert.strictEqual(jan.radar.aged, 13);
+  assert.strictEqual(jan.pricing.mscp, null);
+  const andre = jan.people.find(p => p.nama === 'Andre');
+  assert.ok(andre && andre.os === 3 && andre.spk === 0 && andre.do === 0);
+
+  // Pergantian periode ke Desember 2026: DO tanpa TGL_DO terhitung di Desember, CANCEL dikecualikan dari SPK Resmi
+  const dec = analytics.calculateDashboard(
+    synthRows,
+    munasirSales,
+    { month: 'DESEMBER', year: '2026', area: 'ALL' },
+    { mscpTargetPct: 60, agingThresholdDays: 14 },
+    { referenceDate: '2027-01-02' }
+  );
+  assert.strictEqual(dec.totals.do, 1);
+  assert.strictEqual(dec.totals.cancel, 1);
+  assert.strictEqual(dec.totals.spk, 14); // 13 VALID/APPROVE + 1 DO (2 PENDING & 1 CANCEL dikecualikan)
+});
+
 console.log('\nHasil: ' + passed + ' PASS, ' + failed + ' FAIL\n');
 if (failed > 0) process.exit(1);

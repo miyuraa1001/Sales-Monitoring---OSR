@@ -13,7 +13,13 @@
   const App = (global.App = global.App || {});
 
   const API_ENDPOINT = '/api/gas';
-  const DEMO_MODE = Boolean(global.location && global.location.protocol === 'file:');
+  const DEMO_MODE = Boolean(
+    global.location && (
+      global.location.protocol === 'file:' ||
+      global.location.hostname === 'localhost' ||
+      global.location.hostname === '127.0.0.1'
+    )
+  );
 
   const BRANCHES = {
     D660: {

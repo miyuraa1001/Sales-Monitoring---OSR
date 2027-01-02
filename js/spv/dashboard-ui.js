@@ -107,6 +107,45 @@
    * (STATUS === 'APPROVE' || PROSES === 'APPROVE') && normalized(STATUS_UNIT) === 'READY'
    * Hanya berlaku untuk transaksi yang belum DO / CANCEL.
    */
+  function isOfficialSpkInPeriod(row, period) {
+    if (!OFFICIAL_SPK_SET.has(statusValue(fieldValue(row, 'status')))) return false;
+    const rp = rowPeriod(row);
+    if (period.month && rp.month !== period.month) return false;
+    if (period.year && rp.year && rp.year !== period.year) return false;
+    return true;
+  }
+
+  function isDoInPeriod(row, period) {
+    if (statusValue(fieldValue(row, 'status')) !== 'DO') return false;
+    const doP = parseDoPeriod(row);
+    if (doP) {
+      if (period.monthIdx && doP.monthIdx !== period.monthIdx) return false;
+      if (period.yearNum && doP.yearNum !== period.yearNum) return false;
+      return true;
+    }
+    const rp = rowPeriod(row);
+    if (period.month && rp.month !== period.month) return false;
+    if (period.year && rp.year && rp.year !== period.year) return false;
+    return true;
+  }
+
+  function hasStatusProcessMismatch(row) {
+    const st = statusValue(fieldValue(row, 'status'));
+    const proses = upper(fieldValue(row, 'proses'));
+    return st === 'PENDING' && proses === 'APPROVE';
+  }
+
+  function isCurrentJakartaPeriod(period) {
+    const parts = new Intl.DateTimeFormat('en-GB', {
+      timeZone: 'Asia/Jakarta',
+      year: 'numeric',
+      month: '2-digit'
+    }).formatToParts(new Date());
+    const curY = Number(parts.find(p => p.type === 'year').value);
+    const curM = Number(parts.find(p => p.type === 'month').value);
+    return period.yearNum === curY && period.monthIdx === curM;
+  }
+
   function isReadyToDo(row) {
     const st = statusValue(fieldValue(row, 'status'));
     if (!OS_SET.has(st)) return false;
@@ -178,22 +217,8 @@
         return true;
       });
 
-      const spkRows = periodRows.filter(r => OFFICIAL_SPK_SET.has(statusValue(fieldValue(r, 'status'))));
-
-      // Realisasi DO: pakai TGL_DO eksplisit jika ada; jika historis kosong, transparan pakai periode SPK
-      const doRows = allRows.filter(r => {
-        if (statusValue(fieldValue(r, 'status')) !== 'DO') return false;
-        const doP = parseDoPeriod(r);
-        if (doP) {
-          if (period.monthIdx && doP.monthIdx !== period.monthIdx) return false;
-          if (period.yearNum && doP.yearNum !== period.yearNum) return false;
-          return true;
-        }
-        const rp = rowPeriod(r);
-        if (period.month && rp.month !== period.month) return false;
-        if (period.year && rp.year && rp.year !== period.year) return false;
-        return true;
-      });
+      const spkRows = allRows.filter(r => isOfficialSpkInPeriod(r, period));
+      const doRows = allRows.filter(r => isDoInPeriod(r, period));
 
       const cancelRows = periodRows.filter(r => statusValue(fieldValue(r, 'status')) === 'CANCEL');
 
@@ -289,22 +314,102 @@
       }
     }
 
+    function openSalesSummaryModal(s, period) {
+      const dlg = $('salesSummaryModal');
+      if (!dlg) {
+        if (typeof openFilteredProgress === 'function') {
+          openFilteredProgress({ scope: s.os > 0 ? 'belum_do' : 'all', sales: s.nama });
+        }
+        return;
+      }
+      const periodLabel = period.month && period.year ? (prettyMonthName(period.month) + ' ' + period.year) : 'Periode terpilih';
+      if ($('salesSumTitle')) $('salesSumTitle').textContent = s.nama;
+      if ($('salesSumMeta')) $('salesSumMeta').textContent = [s.area, s.grade, periodLabel].filter(Boolean).join(' · ');
+
+      const body = $('salesSumBody');
+      if (body) {
+        const actions = [
+          {
+            label: 'SPK Resmi',
+            sub: 'VALID, APPROVE & DO periode ini',
+            count: s.spk,
+            tone: 'navy',
+            scope: 'spk_resmi'
+          },
+          {
+            label: 'Realisasi DO',
+            sub: 'Unit selesai DO pada periode ini',
+            count: s.do,
+            tone: 'green',
+            scope: 'realisasi_do'
+          },
+          {
+            label: 'SPK Belum DO',
+            sub: 'Termasuk SPK bawaan periode sebelumnya',
+            count: s.os,
+            tone: 'red',
+            scope: 'belum_do'
+          }
+        ];
+        body.replaceChildren(...actions.map(a => {
+          const btn = node('button', 'sales-sum-action is-' + a.tone);
+          btn.type = 'button';
+          const copy = node('span', 'sales-sum-action-copy');
+          copy.append(node('strong', '', a.label), node('span', '', a.sub));
+          const right = node('span', 'sales-sum-action-right');
+          right.append(node('strong', 'sales-sum-count', fmt(a.count)), icon('chevron-right'));
+          btn.append(copy, right);
+          btn.addEventListener('click', () => {
+            if (dlg.open) dlg.close();
+            if (typeof openFilteredProgress === 'function') {
+              openFilteredProgress({ scope: a.scope, sales: s.nama });
+            }
+          });
+          return btn;
+        }));
+      }
+      refreshIcons();
+      if (typeof dlg.showModal === 'function') dlg.showModal();
+      else dlg.setAttribute('open', '');
+    }
+
     function render() {
       const panel = $('panelDashboard');
       if (!panel) return;
       renderGreeting();
 
       const loading = Boolean(state.dashLoading || state.masterLoading);
+      const hasError = Boolean(!loading && state.dashError && !state.dashLoaded);
       if ($('spvDashSkeleton')) $('spvDashSkeleton').hidden = !loading;
-      if ($('spvDashContent')) $('spvDashContent').hidden = loading;
-      if (loading) return;
+      if ($('spvDashError')) $('spvDashError').hidden = !hasError;
+      if ($('spvDashErrorText') && hasError) $('spvDashErrorText').textContent = state.dashError;
+      if ($('spvDashContent')) $('spvDashContent').hidden = loading || hasError;
+      if (loading || hasError) {
+        refreshIcons();
+        return;
+      }
 
       const m = computeTeamMetrics();
+      const isCurPeriod = isCurrentJakartaPeriod(m.period);
+      const periodText = m.period.month && m.period.year
+        ? (prettyMonthName(m.period.month) + ' ' + m.period.year)
+        : '';
+
+      if ($('spvKpiHeading')) {
+        $('spvKpiHeading').textContent = isCurPeriod || !periodText
+          ? 'Pencapaian Tim Bulan Ini'
+          : ('Pencapaian Tim — ' + periodText);
+      }
+      if ($('spvHistoricalNotice')) {
+        $('spvHistoricalNotice').hidden = isCurPeriod || !periodText;
+        $('spvHistoricalNotice').textContent =
+          'Periode historis (' + periodText + '): angka SPK Belum DO dan Aging menampilkan status transaksi terkini, bukan snapshot akhir bulan historis.';
+      }
 
       if ($('spvDashSummary')) {
         $('spvDashSummary').textContent = m.cancel > 0
-          ? fmt(m.totalTx) + ' transaksi bulan ini · ' + fmt(m.cancel) + ' batal'
-          : fmt(m.totalTx) + ' transaksi bulan ini';
+          ? fmt(m.totalTx) + ' transaksi periode ini · ' + fmt(m.cancel) + ' batal'
+          : fmt(m.totalTx) + ' transaksi periode ini';
       }
 
       // 4 KPI Cards
@@ -321,7 +426,7 @@
       if ($('spvKpiOs')) $('spvKpiOs').textContent = fmt(m.osTotal);
       if ($('spvKpiOsSub')) {
         $('spvKpiOsSub').textContent = m.carryOverCount > 0
-          ? fmt(m.carryOverCount) + ' SPK bawaan bulan lalu'
+          ? fmt(m.carryOverCount) + ' SPK bawaan periode sebelumnya'
           : 'Tidak ada SPK bawaan';
       }
 
@@ -340,7 +445,7 @@
         $('prioAgedTitle').textContent = fmt(m.agedCount) + ' SPK Lebih dari ' + AGING_THRESHOLD + ' Hari';
       }
 
-      // Performa Sales Saya — Desktop Table
+      // Performa Sales Saya — Desktop Table (Setiap angka SPK / DO / Belum DO clickable dengan filter spesifik!)
       const desktopBody = $('spvDashMembersBody');
       if (desktopBody) {
         if (!m.members.length) {
@@ -352,40 +457,47 @@
         } else {
           desktopBody.replaceChildren(...m.members.map(s => {
             const tr = node('tr', 'spv-sales-row');
-            tr.tabIndex = 0;
-            tr.setAttribute('role', 'button');
-            tr.setAttribute('aria-label', 'Lihat transaksi ' + s.nama);
-            const openSales = () => {
-              if (typeof openFilteredProgress === 'function') {
-                openFilteredProgress({ scope: 'all', sales: s.nama });
-              }
-            };
-            tr.addEventListener('click', openSales);
-            tr.addEventListener('keydown', e => {
-              if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openSales(); }
-            });
 
             const tdName = node('td');
             const nameWrap = node('div', 'spv-sales-name-wrap');
-            nameWrap.append(node('span', 'cell-primary', s.nama));
+            const nameBtn = node('button', 'spv-sales-name-btn', s.nama);
+            nameBtn.type = 'button';
+            nameBtn.title = 'Lihat ringkasan transaksi ' + s.nama;
+            nameBtn.addEventListener('click', () => openSalesSummaryModal(s, m.period));
+            nameWrap.append(nameBtn);
             if (s.incomplete) {
               nameWrap.append(node('span', 'status-badge status-pending', 'Profil belum lengkap'));
             }
             tdName.append(nameWrap);
 
+            const makeMetricCell = (val, scope, label, extraCls = '') => {
+              const td = node('td', 'th-right');
+              const btn = node('button', 'spv-metric-link ' + extraCls, fmt(val));
+              btn.type = 'button';
+              btn.setAttribute('aria-label', 'Lihat ' + fmt(val) + ' ' + label + ' milik ' + s.nama);
+              btn.title = 'Lihat ' + label + ' ' + s.nama;
+              btn.addEventListener('click', () => {
+                if (typeof openFilteredProgress === 'function') {
+                  openFilteredProgress({ scope, sales: s.nama });
+                }
+              });
+              td.append(btn);
+              return td;
+            };
+
             tr.append(
               tdName,
               node('td', 'spv-sales-area', s.area),
-              node('td', 'th-right spv-num', fmt(s.spk)),
-              node('td', 'th-right spv-num', fmt(s.do)),
-              node('td', 'th-right spv-num spv-num-os', fmt(s.os))
+              makeMetricCell(s.spk, 'spk_resmi', 'SPK Resmi'),
+              makeMetricCell(s.do, 'realisasi_do', 'Realisasi DO'),
+              makeMetricCell(s.os, 'belum_do', 'SPK Belum DO', s.os > 0 ? 'is-os' : '')
             );
             return tr;
           }));
         }
       }
 
-      // Performa Sales Saya — Mobile Vertical Card List
+      // Performa Sales Saya — Mobile Vertical Card List (Klik card -> ringkasan 3 kategori transaksi!)
       const mobileList = $('spvSalesMobileList');
       const toggleBtn = $('spvToggleAllSalesBtn');
       if (mobileList) {
@@ -410,11 +522,7 @@
             const right = node('span', 'spv-sales-card-chevron');
             right.append(icon('chevron-right'));
             btn.append(left, mid, right);
-            btn.addEventListener('click', () => {
-              if (typeof openFilteredProgress === 'function') {
-                openFilteredProgress({ scope: 'all', sales: s.nama });
-              }
-            });
+            btn.addEventListener('click', () => openSalesSummaryModal(s, m.period));
             return btn;
           }));
 
@@ -461,6 +569,18 @@
       if ($('dashPeriod')) {
         $('dashPeriod').addEventListener('change', () => render());
       }
+      if ($('closeSalesSumModal')) {
+        $('closeSalesSumModal').addEventListener('click', () => {
+          const dlg = $('salesSummaryModal');
+          if (dlg && dlg.open) dlg.close();
+        });
+      }
+      if ($('salesSummaryModal')) {
+        $('salesSummaryModal').addEventListener('click', ev => {
+          const dlg = $('salesSummaryModal');
+          if (ev.target === dlg) dlg.close();
+        });
+      }
     }
 
     return { render, bindEvents, getSelectedPeriod };
@@ -473,6 +593,10 @@
     parsePeriodValue,
     rowPeriod,
     parseDoPeriod,
+    isOfficialSpkInPeriod,
+    isDoInPeriod,
+    hasStatusProcessMismatch,
+    isCurrentJakartaPeriod,
     normalizeUnitStatus,
     isReadyToDo,
     isActiveOutstanding,
