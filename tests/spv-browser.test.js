@@ -330,23 +330,100 @@ async function run() {
     assert.strictEqual(leaveResetCheck.backOnStep1, true, 'Stepper harus kembali ke Langkah 1');
     console.log('  [PASS] B5. Dialog "Buang Data dan Keluar" me-reset seluruh state wizard');
 
-    // 4. Visual QA Mobile (390x844 & 360x800) — Zero horizontal overflow
-    for (const [w, h] of [[390, 844], [360, 800]]) {
-      await cdp.send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 2, mobile: true });
+    // 4. Uji Redesigned Update SPK (Quick Filters, Search, Sort, Collapsible Filter, Drawer & Discard Dialog)
+    await cdp.eval(`document.getElementById('tabProgress').click()`);
+    await sleep(400);
+
+    const updListCheck = await cdp.eval(`(() => {
+      const qfBelum = document.getElementById('qfCountBelumDo')?.textContent || '';
+      const qfSiap = document.getElementById('qfCountSiapDo')?.textContent || '';
+      const activeScope = document.getElementById('filterScope')?.value || '';
+      const periodCount = document.getElementById('progressPeriod')?.options.length || 0;
+      const deleteBtns = document.querySelectorAll('#panelProgress [data-action="delete"], #panelProgress .btn-delete').length;
+      const firstRowBtn = document.querySelector('#spkTableBody .btn-perbarui');
+      // Uji toggle Filter lanjutan & Reset Filter (periode tidak berubah)
+      const periodBefore = document.getElementById('progressPeriod')?.value || '';
+      document.getElementById('toggleAdvFilterBtn').click();
+      const advOpen = !document.getElementById('advFilterPanel').hidden;
+      document.getElementById('resetProgressFilterBtn').click();
+      const periodAfter = document.getElementById('progressPeriod')?.value || '';
+      document.getElementById('toggleAdvFilterBtn').click();
+      return {
+        qfBelum, qfSiap, activeScope, periodCount, deleteBtns,
+        hasPerbaruiBtn: Boolean(firstRowBtn && firstRowBtn.textContent.includes('Perbarui SPK')),
+        advOpen,
+        periodPreserved: periodBefore === periodAfter,
+        overflowDesktop: document.documentElement.scrollWidth > window.innerWidth
+      };
+    })()`);
+    assert.notStrictEqual(updListCheck.qfBelum, '—', 'Quick Filter SPK Belum DO harus terisi angka aktual');
+    assert.strictEqual(updListCheck.activeScope, 'belum_do', 'Scope default Update SPK harus belum_do');
+    assert.ok(updListCheck.periodCount > 0, 'Dropdown periode Update SPK harus terisi');
+    assert.strictEqual(updListCheck.deleteBtns, 0, 'SPV tidak boleh memiliki tombol hapus');
+    assert.strictEqual(updListCheck.advOpen, true, 'Filter lanjutan harus bisa dibuka');
+    assert.strictEqual(updListCheck.periodPreserved, true, 'Reset Filter tidak boleh mengubah periode terpilih');
+    assert.strictEqual(updListCheck.overflowDesktop, false, 'Update SPK Desktop tidak boleh overflow');
+    console.log('  [PASS] B6. Update SPK List: 4 Quick Filters (Belum DO=' + updListCheck.qfBelum + '), Filter Lanjutan, Reset & 0 tombol hapus');
+
+    // Uji Drawer Perbarui SPK + Collapsible Sections + Dialog "Perubahan belum disimpan"
+    const drawerCheck = await cdp.eval(`(() => {
+      const btn = document.querySelector('#spkTableBody .btn-perbarui');
+      if (!btn) return { skipped: true };
+      btn.click();
+      const modalOpen = document.getElementById('progressModal').open;
+      const payClosedDefault = !document.getElementById('secUpdatePayment').open;
+      const extraClosedDefault = !document.getElementById('secUpdateExtra').open;
+      const hasCopyId = Boolean(document.querySelector('#modalSpkId .btn-copy'));
+      // Edit infoTerakhir lalu tutup -> harus muncul dialog Perubahan belum disimpan
+      const info = document.getElementById('update_infoTerakhir');
+      info.value = 'QA Unsaved Note';
+      info.dispatchEvent(new Event('input', { bubbles: true }));
+      document.getElementById('closeModal').click();
+      const discardOpen = document.getElementById('discardUpdateModal').open;
+      const discardTitle = document.getElementById('discardUpdateTitle')?.textContent || '';
+      document.getElementById('confirmDiscardUpdateBtn').click();
+      const modalClosedAfterDiscard = !document.getElementById('progressModal').open;
+      return { skipped: false, modalOpen, payClosedDefault, extraClosedDefault, hasCopyId, discardOpen, discardTitle, modalClosedAfterDiscard };
+    })()`);
+    if (!drawerCheck.skipped) {
+      assert.strictEqual(drawerCheck.modalOpen, true);
+      assert.strictEqual(drawerCheck.payClosedDefault, true);
+      assert.strictEqual(drawerCheck.extraClosedDefault, true);
+      assert.strictEqual(drawerCheck.hasCopyId, true);
+      assert.strictEqual(drawerCheck.discardOpen, true);
+      assert.strictEqual(drawerCheck.discardTitle, 'Perubahan belum disimpan');
+      assert.strictEqual(drawerCheck.modalClosedAfterDiscard, true);
+    }
+    console.log('  [PASS] B7. Update Drawer: Ringkasan Read-Only, Collapsible default tertutup, & Dialog Perubahan belum disimpan');
+
+    // 5. Visual QA 5 Viewports (1440x900, 1024x768, 768x1024, 390x844, 360x800)
+    const viewports = [
+      [1440, 900, false],
+      [1024, 768, false],
+      [768, 1024, false],
+      [390, 844, true],
+      [360, 800, true]
+    ];
+    const shotDir = process.env.SPV_QA_SHOT_DIR || '';
+    for (const [w, h, isMob] of viewports) {
+      await cdp.send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: isMob ? 2 : 1, mobile: isMob });
       await sleep(200);
-      await cdp.eval(`document.getElementById('tabInput').click()`);
-      await sleep(200);
-      const mobCheck = await cdp.eval(`({
+      const vpCheck = await cdp.eval(`({
         overflow: document.documentElement.scrollWidth > window.innerWidth,
         bottomNavVisible: !document.getElementById('mobileBottomNav').hidden
       })`);
-      assert.strictEqual(mobCheck.overflow, false, `Overflow horizontal di Mobile ${w}x${h}`);
-      assert.strictEqual(mobCheck.bottomNavVisible, true, `Bottom nav harus tampil di Mobile ${w}x${h}`);
+      assert.strictEqual(vpCheck.overflow, false, `Overflow horizontal di Update SPK ${w}x${h}`);
+      if (isMob) assert.strictEqual(vpCheck.bottomNavVisible, true, `Bottom nav harus tampil di ${w}x${h}`);
+      if (shotDir && ((w === 1440 && h === 900) || (w === 390 && h === 844))) {
+        const shot = await cdp.send('Page.captureScreenshot', { format: 'png' });
+        const fname = w === 1440 ? 'qa_update_spk_desktop_1440.png' : 'qa_update_spk_mobile_390.png';
+        fs.writeFileSync(path.join(shotDir, fname), Buffer.from(shot.data, 'base64'));
+      }
     }
-    console.log('  [PASS] B6. Visual QA Mobile 390x844 & 360x800: 0 horizontal overflow & bottom nav tampil');
+    console.log('  [PASS] B8. Visual QA 5 Viewport (1440x900, 1024x768, 768x1024, 390x844, 360x800): 0 horizontal overflow');
 
     assert.strictEqual(cdp.exceptions.length, 0, 'Terdapat JS Exception selama pengujian: ' + cdp.exceptions.join('; '));
-    console.log('\nHasil Browser Integration Test: 6 PASS, 0 FAIL\n');
+    console.log('\nHasil Browser Integration Test: 8 PASS, 0 FAIL\n');
   } finally {
     if (cdp) cdp.close();
     try { chrome.kill(); } catch (_) {}

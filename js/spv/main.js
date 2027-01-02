@@ -304,7 +304,7 @@
 
   function renderFields() {
     inputWizard.renderFields();
-    EDIT_FIELDS.forEach(field => $('updateFields').append(buildField(field, 'update', optionsFor)));
+    progressUI.renderDrawerFields();
   }
 
   function setField(prefix, name, value) {
@@ -554,7 +554,7 @@
 
   const progressUI = App.SpvProgress.create(state, {
     setField,
-    syncPaymentUI,
+    optionsFor,
     isSpvRestricted,
     toast,
     loadRows: () => loadRows(),
@@ -569,7 +569,12 @@
       if ($('filterScope')) $('filterScope').value = scope;
       if ($('filterSalesSpv')) $('filterSalesSpv').value = sales;
       if ($('filterStatus')) $('filterStatus').value = '';
+      if ($('filterLeasingSpv')) $('filterLeasingSpv').value = '';
+      if ($('filterAreaSpv')) $('filterAreaSpv').value = '';
       if ($('searchInput')) $('searchInput').value = '';
+      if ($('progressPeriod') && p.month && p.year) {
+        $('progressPeriod').value = p.month + '|' + p.year;
+      }
       if (p.month && $('filterMonth')) $('filterMonth').value = p.month;
       if ($('filterYearSpv')) $('filterYearSpv').value = p.year || '';
       switchTab('progress');
@@ -626,14 +631,16 @@
         setField('create', field.name, current);
       }
     });
-    EDIT_FIELDS.forEach(field => {
-      if (field.type === 'select') setField('update', field.name, $('update_' + field.name).value);
+    progressUI.ALL_UPDATE_DEFS.forEach(field => {
+      if (field.type === 'select' && $('update_' + field.name)) {
+        setField('update', field.name, $('update_' + field.name).value);
+      }
     });
     fillSelect($('filterMonth'), optionsFor('bulan'), {
       noBlank: true,
       selected: firstLoad ? preferredProgressMonth() : ($('filterMonth').value || preferredMonth())
     });
-    if ($('dashPeriod')) {
+    if ($('dashPeriod') || $('progressPeriod')) {
       const nowJkt = nowJakarta();
       const nowY = Number(nowJkt.year);
       const nowM = Number(nowJkt.month); // 1..12
@@ -653,10 +660,21 @@
       const defaultPeriod = DEMO_MODE
         ? ('DESEMBER|' + Math.min(2026, nowY))
         : (MONTHS[nowM - 1] + '|' + nowY);
-      fillSelect($('dashPeriod'), periodOpts, {
-        noBlank: true,
-        selected: firstLoad ? defaultPeriod : ($('dashPeriod').value || defaultPeriod)
-      });
+      if ($('dashPeriod')) {
+        fillSelect($('dashPeriod'), periodOpts, {
+          noBlank: true,
+          selected: firstLoad ? defaultPeriod : ($('dashPeriod').value || defaultPeriod)
+        });
+      }
+      if ($('progressPeriod')) {
+        fillSelect($('progressPeriod'), periodOpts, {
+          noBlank: true,
+          selected: firstLoad ? defaultPeriod : ($('progressPeriod').value || defaultPeriod)
+        });
+        const [pm, py] = textValue($('progressPeriod').value).split('|');
+        if (pm && $('filterMonth')) $('filterMonth').value = pm;
+        if (py && $('filterYearSpv')) $('filterYearSpv').value = py;
+      }
     }
     if ($('filterSalesSpv')) {
       const salesOpts = optionsFor('sales');
@@ -664,6 +682,20 @@
         placeholder: 'Semua Sales',
         noBlank: false,
         selected: $('filterSalesSpv').value || ''
+      });
+    }
+    if ($('filterLeasingSpv')) {
+      fillSelect($('filterLeasingSpv'), optionsFor('leasing'), {
+        placeholder: 'Semua Leasing',
+        noBlank: false,
+        selected: $('filterLeasingSpv').value || ''
+      });
+    }
+    if ($('filterAreaSpv')) {
+      fillSelect($('filterAreaSpv'), optionsFor('cabang'), {
+        placeholder: 'Semua Area',
+        noBlank: false,
+        selected: $('filterAreaSpv').value || ''
       });
     }
     if ($('filterYearSpv')) {
@@ -964,76 +996,73 @@
     if (state.updating || !state.selectedId || !state.masterReady) return;
 
     const idSpk = state.selectedId;
-    const payload = payloadFromForm($('updateForm'), EDIT_FIELDS);
-    const payCheck = resolveAndValidatePayment('update', payload);
-    if (!payCheck.ok) {
-      $('updateError').textContent = payCheck.error;
-      $('updateError').hidden = false;
-      return;
-    }
-    ['status', 'leasing', 'leasing2', 'leasing3', 'proses', 'statusUnit', 'statusLeasing1', 'statusLeasing2', 'statusLeasing3'].forEach(k => {
-      if (Object.prototype.hasOwnProperty.call(payload, k) && payload[k]) {
-        payload[k] = String(payload[k]).trim().toUpperCase();
-      }
+    const orig = progressUI.getOriginalSnapshot() || {};
+    const cur = progressUI.collectDrawerValues();
+    const diff = App.SpvUpdateHelpers.buildDirtyUpdatePayload(orig, cur, {
+      statuses: STATUSES,
+      expectedUpdatedAt: state.selectedUpdatedAt || ''
     });
-    if (!STATUSES.includes(payload.status)) {
-      $('updateError').textContent = 'Pilih status SPK yang valid.';
-      $('updateError').hidden = false;
+
+    if (!diff.ok) {
+      progressUI.showDrawerFieldErrors(diff.errors);
       return;
     }
-    if (payload.status === 'DO') {
-      if (payload.tglDo && !validDateSPK(payload.tglDo)) {
-        $('updateError').textContent = 'Format Tanggal DO tidak valid. Gunakan dd/mm/yyyy.';
-        $('updateError').hidden = false;
-        return;
-      }
-      // Hanya default tanggal hari ini jika status BARU berubah menjadi DO (bukan DO historis yang tglDo-nya kosong)
-      if (payload.tglDo) {
-        payload.tglDo = normalizeDateSPK(payload.tglDo);
-      } else if (state.selectedOriginalStatus !== 'DO') {
-        payload.tglDo = todayDDMMYYYY();
-      } else {
-        payload.tglDo = '';
-      }
-    } else {
-      payload.tglDo = '';
+    if (!diff.hasChanges) {
+      toast('info', 'Tidak ada perubahan', 'Belum ada data yang diubah pada SPK ini.');
+      progressUI.closeUpdateModal(true);
+      return;
     }
 
-    const customer = textValue(fieldValue(state.rows.find(row => rowId(row) === idSpk), 'namaCustomer'));
+    const payload = diff.payload;
+    const existingRow = (state.allTeamRows || []).find(r => rowId(r) === idSpk) || (state.rows || []).find(r => rowId(r) === idSpk);
+    const customer = textValue(fieldValue(existingRow, 'namaCustomer'));
+
     state.updating = true;
-    disableFields('update', EDIT_FIELDS, true);
+    disableFields('update', progressUI.ALL_UPDATE_DEFS, true);
     $('closeModal').disabled = true;
     $('cancelUpdate').disabled = true;
-    $('updateError').hidden = true;
-    setButtonLoading($('submitUpdate'), true, 'Simpan perubahan', 'Menyimpan…', 'save');
+    progressUI.clearDrawerErrors();
+    setButtonLoading($('submitUpdate'), true, 'Simpan Perubahan', 'Menyimpan perubahan...', 'save');
 
     let success = false;
+    let updatedRowLocal = existingRow ? { ...existingRow, ...payload } : null;
     try {
       await updateSpk(idSpk, payload);
       state.rows = state.rows.map(row => (rowId(row) === idSpk ? { ...row, ...payload } : row));
+      state.allTeamRows = (state.allTeamRows || []).map(row => (rowId(row) === idSpk ? { ...row, ...payload } : row));
       success = true;
       if (global.parent && global.parent !== global) {
         const targetOrigin = (global.location && global.location.origin && global.location.origin !== 'null') ? global.location.origin : '*';
         try { global.parent.postMessage({ type: 'SPK_MUTATED' }, targetOrigin); } catch (_) {}
       }
     } catch (error) {
-      $('updateError').textContent = error.message;
+      const msg = (error && error.message) ? String(error.message) : 'Gagal menyimpan perubahan.';
+      const isTimeout = /timeout|abort|waktu habis|terlalu lama/i.test(msg);
+      $('updateError').textContent = isTimeout
+        ? 'Koneksi melampaui batas waktu. Verifikasi data terbaru sebelum mencoba menyimpan ulang agar tidak terjadi konflik.'
+        : msg;
       $('updateError').hidden = false;
-      toast('error', 'Update progress gagal', error.message);
+      if ($('updateErrorActions')) $('updateErrorActions').hidden = false;
+      if ($('updateVerifyBtn')) $('updateVerifyBtn').hidden = !isTimeout;
+      toast('error', 'Update progress gagal', msg);
     } finally {
       state.updating = false;
-      disableFields('update', EDIT_FIELDS, false);
+      disableFields('update', progressUI.ALL_UPDATE_DEFS, false);
       $('closeModal').disabled = false;
       $('cancelUpdate').disabled = false;
-      setButtonLoading($('submitUpdate'), false, 'Simpan perubahan', 'Menyimpan…', 'save');
+      setButtonLoading($('submitUpdate'), false, 'Simpan Perubahan', 'Menyimpan perubahan...', 'save');
     }
 
     if (success) {
-      progressUI.closeUpdateModal();
-      progressUI.renderRows();
-      toast('success', DEMO_MODE ? 'Progress demo diperbarui' : 'Progress berhasil diperbarui', (customer || 'SPK') + ' · ' + payload.status);
-      await loadRows();
-      await loadDashboardRows(true);
+      flashButtonSuccess($('submitUpdate'), 'Tersimpan', 'Simpan Perubahan', 'save');
+      progressUI.closeUpdateModal(true);
+      await Promise.all([loadRows(), loadDashboardRows(true)]);
+      const stillVisible = updatedRowLocal ? progressUI.isRowVisibleInCurrentFilter(updatedRowLocal) : true;
+      if (!stillVisible) {
+        toast('success', 'SPK berhasil diperbarui.', (customer || 'SPK') + ' berhasil disimpan dan berpindah kategori dari filter saat ini.');
+      } else {
+        toast('success', 'SPK berhasil diperbarui.', (customer || 'SPK') + (payload.status ? ' · ' + payload.status : ''));
+      }
     }
   }
 
@@ -1075,38 +1104,36 @@
     $('retryMaster').addEventListener('click', loadMaster);
     $('createForm').addEventListener('submit', handleCreate);
     inputWizard.bindEvents();
+    progressUI.bindDrawerEvents();
 
-    // Dynamic Payment & Leasing OTHER listeners (Update Progress modal)
-    ['update'].forEach(prefix => {
-      if ($(prefix + '_metodeBayar')) {
-        $(prefix + '_metodeBayar').addEventListener('change', () => syncPaymentUI(prefix, 'metodeBayar'));
-      }
-      if ($(prefix + '_leasing')) {
-        $(prefix + '_leasing').addEventListener('change', () => syncPaymentUI(prefix, 'leasing'));
-      }
-      if ($(prefix + '_leasing2')) {
-        $(prefix + '_leasing2').addEventListener('change', () => syncPaymentUI(prefix, 'leasing2'));
-      }
-      if ($(prefix + '_leasing3')) {
-        $(prefix + '_leasing3').addEventListener('change', () => syncPaymentUI(prefix, 'leasing3'));
-      }
-    });
-
-    // Auto-format Rupiah saat blur pada input nominal Update Progress
-    document.querySelectorAll('#updateForm input[data-currency="true"]').forEach(inp => {
-      inp.addEventListener('blur', () => {
-        if (!inp.disabled && textValue(inp.value) !== '') {
-          inp.value = formatRupiahDisplay(inp.value);
-        }
+    // Quick Filter Cards pada Update SPK
+    document.querySelectorAll('#updateQuickFilters [data-qf]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        if ($('filterScope')) $('filterScope').value = btn.dataset.qf;
+        progressUI.renderRows();
       });
     });
-    $('update_status').addEventListener('change', () => syncTglDoField('update', true));
-    const progressModal = $('progressModal');
-    if (progressModal) {
-      const obs = new MutationObserver(() => {
-        if (progressModal.open) syncTglDoField('update', false);
+
+    if ($('progressPeriod')) {
+      $('progressPeriod').addEventListener('change', () => {
+        const [pm, py] = textValue($('progressPeriod').value).split('|');
+        if (pm && $('filterMonth')) $('filterMonth').value = pm;
+        if ($('filterYearSpv')) $('filterYearSpv').value = py || '';
+        loadRows();
       });
-      obs.observe(progressModal, { attributes: true, attributeFilter: ['open'] });
+    }
+    if ($('sortSpk')) $('sortSpk').addEventListener('change', progressUI.renderRows);
+    if ($('filterLeasingSpv')) $('filterLeasingSpv').addEventListener('change', progressUI.renderRows);
+    if ($('filterAreaSpv')) $('filterAreaSpv').addEventListener('change', progressUI.renderRows);
+    if ($('toggleAdvFilterBtn') && $('advFilterPanel')) {
+      $('toggleAdvFilterBtn').addEventListener('click', () => {
+        const nextOpen = $('advFilterPanel').hidden;
+        $('advFilterPanel').hidden = !nextOpen;
+        $('toggleAdvFilterBtn').setAttribute('aria-expanded', String(nextOpen));
+      });
+    }
+    if ($('resetProgressFilterBtn')) {
+      $('resetProgressFilterBtn').addEventListener('click', () => progressUI.resetFilters());
     }
 
     $('filterMonth').addEventListener('change', loadRows);
@@ -1118,21 +1145,38 @@
         progressUI.renderRows();
       });
     });
-    $('searchInput').addEventListener('input', progressUI.renderRows);
-    $('refreshRows').addEventListener('click', () => (state.masterReady ? loadRows() : loadMaster()));
+    let searchTimer = null;
+    $('searchInput').addEventListener('input', () => {
+      clearTimeout(searchTimer);
+      searchTimer = setTimeout(() => progressUI.renderRows(), 160);
+    });
+    $('refreshRows').addEventListener('click', () => {
+      if (!state.masterReady) { loadMaster(); return; }
+      Promise.all([loadRows(), loadDashboardRows(true)]);
+    });
 
-    $('closeModal').addEventListener('click', progressUI.closeUpdateModal);
-    $('cancelUpdate').addEventListener('click', progressUI.closeUpdateModal);
+    if ($('updateRetryBtn')) {
+      $('updateRetryBtn').addEventListener('click', () => $('updateForm').requestSubmit());
+    }
+    if ($('updateVerifyBtn')) {
+      $('updateVerifyBtn').addEventListener('click', async () => {
+        await Promise.all([loadRows(), loadDashboardRows(true)]);
+        toast('info', 'Data diverifikasi', 'Daftar SPK terbaru telah dimuat ulang dari server.');
+      });
+    }
+
+    $('closeModal').addEventListener('click', () => progressUI.closeUpdateModal(false));
+    $('cancelUpdate').addEventListener('click', () => progressUI.closeUpdateModal(false));
     $('progressModal').addEventListener('cancel', event => {
       event.preventDefault();
-      progressUI.closeUpdateModal();
+      progressUI.closeUpdateModal(false);
     });
     $('progressModal').addEventListener('close', progressUI.handleModalClosed);
     $('progressModal').addEventListener('click', event => {
       if (event.target !== $('progressModal')) return;
       const bounds = $('progressModal').getBoundingClientRect();
       if (event.clientX < bounds.left || event.clientX > bounds.right || event.clientY < bounds.top || event.clientY > bounds.bottom) {
-        progressUI.closeUpdateModal();
+        progressUI.closeUpdateModal(false);
       }
     });
     $('updateForm').addEventListener('submit', handleUpdate);

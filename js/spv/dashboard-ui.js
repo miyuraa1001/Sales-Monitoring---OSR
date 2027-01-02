@@ -591,6 +591,7 @@
     getJakartaGreeting,
     prettyMonthName,
     parsePeriodValue,
+    parseSpkDateUtc,
     rowPeriod,
     parseDoPeriod,
     isOfficialSpkInPeriod,
