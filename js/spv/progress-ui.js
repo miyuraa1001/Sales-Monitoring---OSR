@@ -114,7 +114,23 @@
       leasing.append(node('span', '', textValue(fieldValue(row, 'leasing')) || '—'));
 
       const status = tableCell('Status');
-      status.append(badgeFor(fieldValue(row, 'status')));
+      const dashHelpers = App.SpvDashboard || {};
+      const stWrap = node('div', 'status-stack');
+      stWrap.append(badgeFor(fieldValue(row, 'status')));
+      const ready = Boolean(dashHelpers.isReadyToDo && dashHelpers.isReadyToDo(row));
+      const mismatch = Boolean(dashHelpers.hasStatusProcessMismatch && dashHelpers.hasStatusProcessMismatch(row));
+      if (ready) {
+        stWrap.append(node('span', 'status-badge status-ready-pill', 'SIAP DO'));
+      }
+      if (mismatch) {
+        stWrap.append(node('span', 'status-badge status-verify-pill', 'Perlu Verifikasi Status'));
+      }
+      status.append(stWrap);
+      if (ready || mismatch) {
+        const proc = textValue(fieldValue(row, 'proses')) || '—';
+        const normUnit = dashHelpers.normalizeUnitStatus ? dashHelpers.normalizeUnitStatus(fieldValue(row, 'statusUnit')) : textValue(fieldValue(row, 'statusUnit'));
+        status.append(node('div', 'cell-secondary', 'Proses: ' + proc + ' · Unit: ' + (normUnit || '—')));
+      }
 
       const action = tableCell('', 'action-cell');
       action.style.textAlign = 'right';
@@ -161,6 +177,7 @@
 
       const scope = $('filterScope') ? $('filterScope').value : 'all';
       const isOsScope = ['belum_do', 'bawaan', 'siap_do', 'aged'].includes(scope);
+      const isAllTeamScope = isOsScope || scope === 'spk_resmi' || scope === 'realisasi_do';
       const filter = $('filterStatus').value;
       const yearFilter = $('filterYearSpv') ? $('filterYearSpv').value : '';
       const salesFilter = $('filterSalesSpv') ? $('filterSalesSpv').value : '';
@@ -173,9 +190,8 @@
         ? dashHelpers.parsePeriodValue(selMonth + '|' + (yearFilter || new Date().getFullYear()))
         : { month: selMonth, year: yearFilter, monthIdx: 0, yearNum: Number(yearFilter || 0) };
 
-      // Sinkronisasi Outstanding: saat filter SPK Belum DO / Bawaan / Siap DO / >14 Hari dipilih,
-      // gunakan seluruh transaksi tim (state.allTeamRows) termasuk SPK bawaan bulan lalu!
-      const sourceRows = isOsScope
+      // Gunakan sumber data yang sama persis dengan Beranda (state.allTeamRows) untuk semua scope KPI
+      const sourceRows = isAllTeamScope
         ? (Array.isArray(state.allTeamRows) && state.allTeamRows.length ? state.allTeamRows : state.rows)
         : state.rows;
 
@@ -190,7 +206,11 @@
 
       const nowUtc = Date.now();
       const filtered = sourceRows.filter(row => {
-        if (isOsScope) {
+        if (scope === 'spk_resmi') {
+          if (dashHelpers.isOfficialSpkInPeriod && !dashHelpers.isOfficialSpkInPeriod(row, selPeriod)) return false;
+        } else if (scope === 'realisasi_do') {
+          if (dashHelpers.isDoInPeriod && !dashHelpers.isDoInPeriod(row, selPeriod)) return false;
+        } else if (isOsScope) {
           if (scope === 'belum_do' && dashHelpers.isActiveOutstanding && !dashHelpers.isActiveOutstanding(row, selPeriod)) return false;
           if (scope === 'bawaan' && dashHelpers.isCarryOverRow && !dashHelpers.isCarryOverRow(row, selPeriod)) return false;
           if (scope === 'siap_do' && (!dashHelpers.isActiveOutstanding(row, selPeriod) || !dashHelpers.isReadyToDo(row))) return false;

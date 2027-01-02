@@ -82,6 +82,9 @@
     rows: [],
     allTeamRows: [],
     dashLoading: false,
+    dashLoaded: false,
+    dashError: '',
+    dashRequestId: 0,
     rowsLoading: false,
     rowsError: '',
     tab: 'dashboard',
@@ -633,21 +636,27 @@
     });
     if ($('dashPeriod')) {
       const nowJkt = nowJakarta();
-      const availYears = (YEARS && YEARS.length ? YEARS : ['2025', '2026', '2027']);
-      const curYear = DEMO_MODE ? '2026' : (availYears.includes(nowJkt.year) ? nowJkt.year : availYears[availYears.length - 1]);
-      const curMonth = DEMO_MODE ? 'DESEMBER' : currentMonth();
+      const nowY = Number(nowJkt.year);
+      const nowM = Number(nowJkt.month); // 1..12
+      const minYear = Math.min(2025, nowY);
       const periodOpts = [];
-      availYears.slice().reverse().forEach(yr => {
-        optionsFor('bulan').slice().reverse().forEach(m => {
+      // Urut dari periode berjalan (terbaru) mundur ke historis; sembunyikan periode masa depan secara default
+      for (let yr = nowY; yr >= minYear; yr--) {
+        const maxM = yr === nowY ? nowM : 12;
+        for (let mIdx = maxM; mIdx >= 1; mIdx--) {
+          const mUpper = MONTHS[mIdx - 1];
           periodOpts.push({
-            value: m.value.toUpperCase() + '|' + yr,
-            label: App.SpvDashboard.prettyMonthName(m.value) + ' ' + yr
+            value: mUpper + '|' + yr,
+            label: App.SpvDashboard.prettyMonthName(mUpper) + ' ' + yr
           });
-        });
-      });
+        }
+      }
+      const defaultPeriod = DEMO_MODE
+        ? ('DESEMBER|' + Math.min(2026, nowY))
+        : (MONTHS[nowM - 1] + '|' + nowY);
       fillSelect($('dashPeriod'), periodOpts, {
         noBlank: true,
-        selected: firstLoad ? (curMonth + '|' + curYear) : ($('dashPeriod').value || (curMonth + '|' + curYear))
+        selected: firstLoad ? defaultPeriod : ($('dashPeriod').value || defaultPeriod)
       });
     }
     if ($('filterSalesSpv')) {
@@ -690,18 +699,40 @@
     lockSpvSfControl();
   }
 
-  async function loadDashboardRows() {
+  let inFlightDashPromise = null;
+
+  async function loadDashboardRows(force = false) {
     if (!state.masterReady) return;
-    state.dashLoading = true;
-    spvDashboardUI.render();
-    try {
-      state.allTeamRows = await getSpkData('');
-    } catch (_) {
-      // Fallback ke state.rows jika gagal memuat seluruh periode
-    } finally {
-      state.dashLoading = false;
+    if (!force && state.dashLoaded && !state.dashError) {
       spvDashboardUI.render();
+      return;
     }
+    if (!force && inFlightDashPromise) return inFlightDashPromise;
+
+    const reqId = ++state.dashRequestId;
+    state.dashLoading = true;
+    state.dashError = '';
+    spvDashboardUI.render();
+
+    inFlightDashPromise = (async () => {
+      try {
+        const fetched = await getSpkData('');
+        if (reqId !== state.dashRequestId) return;
+        state.allTeamRows = fetched;
+        state.dashLoaded = true;
+        state.dashError = '';
+      } catch (err) {
+        if (reqId !== state.dashRequestId) return;
+        state.dashError = (err && err.message) ? err.message : 'Gagal memuat data transaksi tim. Silakan coba lagi.';
+      } finally {
+        if (reqId === state.dashRequestId) {
+          state.dashLoading = false;
+          inFlightDashPromise = null;
+          spvDashboardUI.render();
+        }
+      }
+    })();
+    return inFlightDashPromise;
   }
 
   async function loadMaster() {
@@ -734,7 +765,7 @@
       }
 
       if (state.tab === 'progress') await loadRows();
-      await loadDashboardRows();
+      await loadDashboardRows(true);
       teamUI.renderTeam();
     } catch (error) {
       state.masterReady = false;
@@ -905,7 +936,7 @@
         payload.namaCustomer + ' · ' + payload.bulan + (DEMO_MODE ? ' · Data lokal' : '')
       );
       if (state.tab === 'progress') await loadRows();
-      await loadDashboardRows();
+      await loadDashboardRows(true);
       teamUI.renderTeam();
     } catch (error) {
       toast('error', 'SPK gagal disimpan', error.message);
@@ -994,7 +1025,7 @@
       progressUI.renderRows();
       toast('success', DEMO_MODE ? 'Progress demo diperbarui' : 'Progress berhasil diperbarui', (customer || 'SPK') + ' · ' + payload.status);
       await loadRows();
-      await loadDashboardRows();
+      await loadDashboardRows(true);
     }
   }
 
@@ -1020,6 +1051,12 @@
       });
     });
     spvDashboardUI.bindEvents();
+    if ($('spvDashRetryBtn')) {
+      $('spvDashRetryBtn').addEventListener('click', () => {
+        if (!state.masterReady) loadMaster();
+        else loadDashboardRows(true);
+      });
+    }
     document.querySelectorAll('#mobileBottomNav [data-spv-tab]').forEach(btn => {
       btn.addEventListener('click', () => switchTab(btn.dataset.spvTab));
     });

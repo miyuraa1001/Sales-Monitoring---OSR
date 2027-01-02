@@ -141,8 +141,9 @@
       </div>
 
       <!-- Loading Skeleton -->
-      <div id="spvDashSkeleton" class="spv-dash-skeleton" hidden aria-hidden="true">
-        <div class="spv-kpi-grid">
+      <div id="spvDashSkeleton" class="spv-dash-skeleton" hidden aria-live="polite">
+        <p class="spv-loading-label">Sedang memuat data tim, mohon tunggu…</p>
+        <div class="spv-kpi-grid" aria-hidden="true">
           <div class="card spv-kpi-card"><span class="skeleton-line" style="width:55%"></span><span class="skeleton-line" style="width:35%;height:30px"></span></div>
           <div class="card spv-kpi-card"><span class="skeleton-line" style="width:55%"></span><span class="skeleton-line" style="width:35%;height:30px"></span></div>
           <div class="card spv-kpi-card"><span class="skeleton-line" style="width:55%"></span><span class="skeleton-line" style="width:35%;height:30px"></span></div>
@@ -150,13 +151,26 @@
         </div>
       </div>
 
+      <!-- Error State (Jangan tampilkan angka 0 saat gagal memuat data) -->
+      <div id="spvDashError" class="card spv-error-card" role="alert" hidden>
+        <span class="spv-error-icon"><i data-lucide="alert-circle" aria-hidden="true"></i></span>
+        <div class="spv-error-copy">
+          <strong class="spv-error-title">Gagal memuat data tim</strong>
+          <p id="spvDashErrorText" class="spv-error-desc">Terjadi gangguan koneksi ke server. Silakan coba lagi.</p>
+        </div>
+        <button type="button" id="spvDashRetryBtn" class="btn btn-primary">
+          <i data-lucide="refresh-cw" aria-hidden="true"></i><span>Coba Lagi</span>
+        </button>
+      </div>
+
       <div id="spvDashContent">
-        <!-- Pencapaian Tim Bulan Ini -->
+        <!-- Pencapaian Tim Bulan Ini / Periode Historis -->
         <section class="spv-section" aria-labelledby="spvKpiHeading">
           <div class="spv-section-head">
             <h3 id="spvKpiHeading" class="spv-section-title">Pencapaian Tim Bulan Ini</h3>
             <p id="spvDashSummary" class="spv-section-meta" aria-live="polite"></p>
           </div>
+          <p id="spvHistoricalNotice" class="spv-hist-notice" hidden></p>
           <div class="spv-kpi-grid" aria-label="Ringkasan KPI Tim">
             <article class="card spv-kpi-card">
               <div class="spv-kpi-row">
@@ -319,8 +333,10 @@
           <label class="field-label" for="filterScope">Tampilan</label>
           <select class="field-control" id="filterScope">
             <option value="all">Semua Transaksi</option>
+            <option value="spk_resmi">SPK Resmi (VALID, APPROVE, DO)</option>
+            <option value="realisasi_do">Realisasi DO</option>
             <option value="belum_do">SPK Belum DO (Aktif + Bawaan)</option>
-            <option value="bawaan">SPK Bawaan Bulan Lalu</option>
+            <option value="bawaan">SPK Bawaan</option>
             <option value="siap_do">SPK Siap DO</option>
             <option value="aged">Lebih dari 14 Hari</option>
           </select>
@@ -518,6 +534,19 @@
         </button>
       </div>
     </form>
+  </dialog>
+
+  <dialog id="salesSummaryModal" class="sales-summary-dialog" aria-labelledby="salesSumTitle">
+    <div class="sales-sum-head">
+      <div class="min-w-0">
+        <h2 id="salesSumTitle" class="sales-sum-title">Ringkasan Sales</h2>
+        <p id="salesSumMeta" class="sales-sum-meta">—</p>
+      </div>
+      <button type="button" id="closeSalesSumModal" class="icon-button" aria-label="Tutup ringkasan sales">
+        <i data-lucide="x" aria-hidden="true"></i>
+      </button>
+    </div>
+    <div id="salesSumBody" class="sales-sum-body"></div>
   </dialog>
 
   <nav id="mobileBottomNav" class="mobile-bottom-nav" aria-label="Navigasi utama mobile" hidden>
