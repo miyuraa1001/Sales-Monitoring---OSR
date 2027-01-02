@@ -88,7 +88,7 @@
     if (/[a-zA-Z]/.test(str) && !/^Rp\.?\s*[\d.,\s]+$/i.test(str)) return str;
     const digits = str.replace(/[^\d]/g, '');
     if (digits === '') return '';
-    return 'Rp ' + Number(digits).toLocaleString('id-ID');
+    return 'Rp' + Number(digits).toLocaleString('id-ID');
   }
 
   function normalizeLeasingName(raw) {
@@ -119,6 +119,46 @@
     return date.day + '/' + date.month + '/' + date.year;
   }
 
+  function todayYYYYMMDD() {
+    const date = nowJakarta();
+    return date.year + '-' + date.month + '-' + date.day;
+  }
+
+  function isoToDDMMYYYY(iso) {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(textValue(iso));
+    return m ? (m[3] + '/' + m[2] + '/' + m[1]) : textValue(iso);
+  }
+
+  function ddmmToIso(raw) {
+    const str = textValue(raw);
+    if (/^\d{4}-\d{2}-\d{2}$/.test(str)) return str;
+    const m = /^(\d{1,2})\/(\d{1,2})(?:\/(\d{4}))?$/.exec(str);
+    if (!m) return '';
+    const yr = m[3] || nowJakarta().year;
+    return yr + '-' + m[2].padStart(2, '0') + '-' + m[1].padStart(2, '0');
+  }
+
+  function derivePeriodFromDate(value) {
+    const str = textValue(value);
+    if (!str) return null;
+    let mIdx = 0;
+    let year = 0;
+    const iso = /^(\d{4})-(\d{2})-(\d{2})$/.exec(str);
+    if (iso) {
+      year = Number(iso[1]);
+      mIdx = Number(iso[2]);
+    } else {
+      const dm = /^(\d{1,2})\/(\d{1,2})(?:\/(\d{4}))?$/.exec(str);
+      if (!dm) return null;
+      mIdx = Number(dm[2]);
+      year = Number(dm[3] || nowJakarta().year);
+    }
+    if (mIdx < 1 || mIdx > 12 || year < 1000) return null;
+    const bulan = MONTHS[mIdx - 1];
+    const pretty = bulan.charAt(0) + bulan.slice(1).toLowerCase();
+    return { bulan, tahun: year, label: pretty + ' ' + year };
+  }
+
   function statusValue(value) {
     return String(value ?? '').trim().toUpperCase();
   }
@@ -135,7 +175,17 @@
 
   function validDateSPK(value) {
     if (!value) return true;
-    const match = /^(\d{1,2})\/(\d{1,2})(?:\/(\d{4}))?$/.exec(value);
+    const str = textValue(value);
+    const iso = /^(\d{4})-(\d{2})-(\d{2})$/.exec(str);
+    if (iso) {
+      const year = Number(iso[1]);
+      const month = Number(iso[2]);
+      const day = Number(iso[3]);
+      if (year < 1000 || month < 1 || month > 12 || day < 1) return false;
+      const check = new Date(Date.UTC(year, month - 1, day));
+      return check.getUTCFullYear() === year && check.getUTCMonth() === month - 1 && check.getUTCDate() === day;
+    }
+    const match = /^(\d{1,2})\/(\d{1,2})(?:\/(\d{4}))?$/.exec(str);
     if (!match) return false;
     const day = Number(match[1]);
     const month = Number(match[2]);
@@ -146,8 +196,11 @@
   }
 
   function normalizeDateSPK(value) {
-    const match = /^(\d{1,2})\/(\d{1,2})(?:\/(\d{4}))?$/.exec(value);
-    if (!match) return value;
+    const str = textValue(value);
+    const iso = /^(\d{4})-(\d{2})-(\d{2})$/.exec(str);
+    if (iso) return iso[3] + '/' + iso[2] + '/' + iso[1];
+    const match = /^(\d{1,2})\/(\d{1,2})(?:\/(\d{4}))?$/.exec(str);
+    if (!match) return str;
     return match[1].padStart(2, '0') + '/' + match[2].padStart(2, '0') + (match[3] ? '/' + match[3] : '');
   }
 
@@ -213,6 +266,8 @@
     label.htmlFor = id;
     if (field.required) {
       label.append(document.createTextNode(' '), node('span', 'required', '*'));
+    } else if (field.optional) {
+      label.append(node('span', 'field-optional-tag', '(opsional)'));
     }
 
     let control;
@@ -227,6 +282,9 @@
     } else if (field.type === 'textarea') {
       control = node('textarea', 'field-control');
       control.rows = 3;
+    } else if (field.type === 'date') {
+      control = node('input', 'field-control');
+      control.type = 'date';
     } else {
       control = node('input', 'field-control');
       control.type = 'text';
@@ -236,6 +294,8 @@
     control.name = field.name;
     if (field.placeholder) control.placeholder = field.placeholder;
     if (field.inputmode) control.inputMode = field.inputmode;
+    if (field.maxlength) control.maxLength = field.maxlength;
+    if (field.list) control.setAttribute('list', field.list);
     if (field.currency) control.dataset.currency = 'true';
     if (field.required) control.required = true;
     wrap.append(label, control);
@@ -246,6 +306,13 @@
       control.setAttribute('aria-describedby', help.id);
       wrap.append(help);
     }
+
+    const errEl = node('p', 'field-error');
+    errEl.id = id + '_error';
+    errEl.setAttribute('role', 'alert');
+    errEl.hidden = true;
+    wrap.append(errEl);
+
     return wrap;
   }
 
@@ -284,6 +351,10 @@
     currentMonth,
     todayDDMM,
     todayDDMMYYYY,
+    todayYYYYMMDD,
+    isoToDDMMYYYY,
+    ddmmToIso,
+    derivePeriodFromDate,
     statusValue,
     shortDate,
     formatDateForEdit,

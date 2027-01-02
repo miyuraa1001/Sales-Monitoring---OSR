@@ -930,3 +930,367 @@ body.is-embedded .main {
 @media (min-width: 1740px) {
   body.progress-drawer-open .main { width: 100%; }
 }
+
+/* ==========================================================================
+   Accessible Multi-Step Input SPK Wizard (3 Steps — Mobile-First)
+   ========================================================================== */
+
+.spv-wizard-head {
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+.wizard-step-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: #FEF2F2;
+  border: 1px solid #FECACA;
+  color: #B91C1C;
+  font-size: 13.5px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+/* Stepper */
+.wizard-stepper {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 20px;
+  padding: 12px 16px;
+  background: #FFFFFF;
+  border: 1px solid #E2E8F0;
+  border-radius: 12px;
+}
+.wizard-step {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: #64748B;
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color .15s ease, color .15s ease;
+}
+.wizard-step:hover { background: #F8FAFC; color: #0F172A; }
+.wizard-step-num {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 999px;
+  background: #F1F5F9;
+  color: #475569;
+  font-size: 14px;
+  font-weight: 700;
+  flex: 0 0 30px;
+}
+.wizard-step.is-active { color: #B91C1C; font-weight: 700; }
+.wizard-step.is-active .wizard-step-num { background: #B91C1C; color: #FFFFFF; }
+.wizard-step.is-done { color: #15803D; }
+.wizard-step.is-done .wizard-step-num { background: #DCFCE7; color: #15803D; }
+.wizard-step.is-done .wizard-step-num svg { width: 17px; height: 17px; }
+.wizard-step-line {
+  flex: 1 1 24px;
+  height: 2px;
+  background: #E2E8F0;
+  border-radius: 2px;
+}
+.wizard-step-line.is-done { background: #86EFAC; }
+
+/* Form & Cards */
+.wizard-form { display: grid; gap: 16px; }
+.wizard-panel[hidden] { display: none !important; }
+.wizard-card { border-radius: 12px; border: 1px solid #E2E8F0; background: #FFFFFF; }
+.wizard-card .card-title { font-size: 17px; font-weight: 700; color: #0F172A; }
+.wizard-step1-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+.wizard-step3-stack { display: grid; gap: 16px; }
+.wizard-field-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+}
+.wizard-mt-16 { margin-top: 16px; }
+
+/* Accessible Labels, Inputs (48px+), Inline Errors */
+#panelInput .field-label {
+  font-size: 15px;
+  font-weight: 600;
+  color: #0F172A;
+  margin-bottom: 6px;
+}
+#panelInput .field-control {
+  min-height: 48px;
+  padding: 11px 13px;
+  font-size: 15.5px;
+  border-radius: 10px;
+  border: 1.5px solid #CBD5E1;
+  color: #0F172A;
+  background: #FFFFFF;
+}
+#panelInput .field-control:focus {
+  border-color: #B91C1C;
+  box-shadow: 0 0 0 3px rgba(185, 28, 28, .12);
+}
+#panelInput .field-control:disabled {
+  background: #F1F5F9;
+  color: #475569;
+  cursor: not-allowed;
+}
+#panelInput textarea.field-control { min-height: 96px; line-height: 1.5; }
+#panelInput .field-help { font-size: 13px; color: #64748B; margin-top: 5px; }
+#panelInput .field.is-invalid .field-control {
+  border-color: #DC2626;
+  background: #FEF2F2;
+}
+.field-error {
+  margin-top: 5px;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: #DC2626;
+}
+.field-optional-tag {
+  font-size: 12.5px;
+  font-weight: 500;
+  color: #64748B;
+  margin-left: 4px;
+}
+.wizard-period-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+  padding: 4px 10px;
+  border-radius: 6px;
+  background: #F1F5F9;
+  color: #334155;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+/* Step 2: Large CASH / KREDIT Selectable Cards */
+.payment-method-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+.payment-method-card {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 78px;
+  padding: 16px 18px;
+  border-radius: 12px;
+  border: 2px solid #E2E8F0;
+  background: #FFFFFF;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color .15s ease, background-color .15s ease, box-shadow .15s ease;
+}
+.payment-method-card:hover { border-color: #CBD5E1; background: #F8FAFC; }
+.payment-method-card.is-selected {
+  border-color: #B91C1C;
+  background: #FEF2F2;
+  box-shadow: 0 2px 8px rgba(185, 28, 28, .08);
+}
+.pay-card-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 46px;
+  height: 46px;
+  border-radius: 10px;
+  background: #F1F5F9;
+  color: #0F172A;
+  flex: 0 0 46px;
+}
+.payment-method-card.is-selected .pay-card-icon { background: #FEE2E2; color: #B91C1C; }
+.pay-card-icon svg { width: 24px; height: 24px; }
+.pay-card-copy { flex: 1; min-width: 0; display: grid; gap: 3px; }
+.pay-card-title { font-size: 17px; font-weight: 700; color: #0F172A; }
+.pay-card-sub { font-size: 13.5px; color: #475569; }
+.pay-card-check {
+  color: #B91C1C;
+  opacity: 0;
+  transform: scale(.85);
+  transition: opacity .15s ease, transform .15s ease;
+  flex: 0 0 auto;
+}
+.payment-method-card.is-selected .pay-card-check { opacity: 1; transform: scale(1); }
+.pay-card-check svg { width: 24px; height: 24px; }
+
+.wizard-info-box {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  margin-top: 16px;
+  padding: 14px 16px;
+  border-radius: 10px;
+  background: #F8FAFC;
+  border: 1px solid #CBD5E1;
+  color: #334155;
+  font-size: 14px;
+  line-height: 1.5;
+}
+.wizard-info-box svg { width: 20px; height: 20px; color: #0F172A; flex: 0 0 20px; margin-top: 2px; }
+.wizard-info-box strong { display: block; color: #0F172A; margin-bottom: 2px; }
+
+.wizard-credit-wrap { margin-top: 18px; padding-top: 18px; border-top: 1px solid #E2E8F0; }
+.alt-leasing-section { margin-top: 16px; display: grid; gap: 12px; }
+.alt-leasing-block {
+  padding: 14px 16px;
+  border-radius: 10px;
+  background: #F8FAFC;
+  border: 1px solid #E2E8F0;
+}
+.alt-leasing-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 10px;
+}
+.alt-leasing-title { font-size: 14.5px; font-weight: 700; color: #0F172A; }
+.alt-remove-btn { color: #DC2626; font-size: 14px; font-weight: 600; min-height: 36px; padding: 4px 8px; }
+.alt-add-btn { justify-self: start; min-height: 46px; font-size: 14.5px; font-weight: 600; }
+
+/* Step 3: Review Card (Periksa Data SPK) */
+.wizard-review-card { border: 1.5px solid #CBD5E1; background: #F8FAFC; }
+.wizard-review-body { display: grid; gap: 14px; }
+.review-group {
+  background: #FFFFFF;
+  border: 1px solid #E2E8F0;
+  border-radius: 10px;
+  padding: 14px 16px;
+}
+.review-group-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-bottom: 10px;
+  margin-bottom: 10px;
+  border-bottom: 1px solid #E2E8F0;
+}
+.review-group-title { font-size: 15px; font-weight: 700; color: #0F172A; }
+.review-edit-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 36px;
+  padding: 4px 10px;
+  border-radius: 8px;
+  border: 1px solid #FECACA;
+  background: #FEF2F2;
+  color: #B91C1C;
+  font-size: 13.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.review-edit-btn:hover { background: #FEE2E2; }
+.review-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 16px;
+}
+.review-item { display: grid; gap: 2px; min-width: 0; }
+.review-label { font-size: 12.5px; color: #64748B; font-weight: 500; }
+.review-value { font-size: 15px; color: #0F172A; font-weight: 600; overflow-wrap: anywhere; }
+
+/* Sticky Wizard Action Bar */
+.wizard-action-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 18px;
+  border-radius: 12px;
+}
+.wizard-action-right { display: flex; align-items: center; gap: 10px; }
+.wizard-btn-lg {
+  min-height: 52px;
+  padding: 12px 22px;
+  font-size: 15.5px;
+  font-weight: 700;
+  border-radius: 10px;
+}
+
+/* Post-Save Success Card */
+.wizard-success-card {
+  display: grid;
+  justify-items: center;
+  text-align: center;
+  gap: 12px;
+  padding: 36px 24px;
+  border: 1.5px solid #BBF7D0;
+  background: #F0FDF4;
+  border-radius: 14px;
+}
+.wizard-success-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 60px;
+  height: 60px;
+  border-radius: 999px;
+  background: #DCFCE7;
+  color: #15803D;
+}
+.wizard-success-icon svg { width: 34px; height: 34px; }
+.wizard-success-title { font-size: 22px; font-weight: 700; color: #14532D; }
+.wizard-success-desc { font-size: 15px; color: #166534; max-width: 460px; }
+.wizard-success-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 12px;
+  margin-top: 8px;
+  width: 100%;
+}
+.wizard-error-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.wizard-leave-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+
+@media (min-width: 640px) {
+  .wizard-field-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .wizard-field-grid .field-wide { grid-column: 1 / -1; }
+}
+
+@media (min-width: 1024px) {
+  .wizard-step1-grid { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 18px; }
+}
+
+@media (max-width: 767px) {
+  .wizard-stepper { padding: 10px; gap: 4px; }
+  .wizard-step { flex: 1; flex-direction: column; gap: 4px; padding: 6px 4px; font-size: 12.5px; text-align: center; }
+  .wizard-step-line { flex: 0 0 14px; }
+  .payment-method-grid { grid-template-columns: 1fr; gap: 10px; }
+  .review-list { grid-template-columns: 1fr; }
+  .wizard-action-bar {
+    flex-direction: row;
+    padding: 10px 12px;
+    gap: 10px;
+  }
+  .wizard-action-bar > button,
+  .wizard-action-right { flex: 1; }
+  .wizard-action-right > button { width: 100%; }
+  .wizard-btn-lg { min-height: 52px; padding: 10px 12px; font-size: 14.5px; }
+  .wizard-success-actions { flex-direction: column; }
+  .wizard-success-actions .btn { width: 100%; }
+  body:not(.is-embedded) #panelInput {
+    padding-bottom: 18px;
+  }
+}
